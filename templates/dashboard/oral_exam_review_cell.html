@@ -12,6 +12,12 @@
       <button class="button button-small button-danger{% if doc.status == 'REJECTED' %} is-active{% elif doc.status == 'APPROVED' %} is-dimmed{% endif %}" type="submit" name="action" value="reject" aria-pressed="{% if doc.status == 'REJECTED' %}true{% else %}false{% endif %}">未通過 / Fail</button>
     </form>
   {% else %}
-    <span class="help-text">尚未上傳口語能力證明。 / No document uploaded yet.</span>
+    {# 沒有上傳過證明檔(以線上口試取得資格):按下去會建立一筆沒有檔案的紀錄再審核 #}
+    <form action="{% url 'accounts:review_oral_exam_tutor' registration.tutor.pk %}" method="post" class="inline-actions oral-review-buttons">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="oral-exam">
+      <button class="button button-small button-success" type="submit" name="action" value="approve" aria-pressed="false">通過 / Pass</button>
+      <button class="button button-small button-danger" type="submit" name="action" value="reject" aria-pressed="false">未通過 / Fail</button>
+    </form>
   {% endif %}
 {% endwith %}

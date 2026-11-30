@@ -1845,6 +1845,8 @@ def download_qualification(request, pk):
     document = get_object_or_404(QualificationDocument, pk=pk)
     if request.user.role != Role.ADMIN and document.tutor_id != request.user.pk:
         raise Http404
+    if not document.file:
+        raise Http404  # 線上口試建立的紀錄沒有檔案
     is_preview = request.GET.get("intent") == "preview"
     AuditLog.record(
         actor=request.user, target_user=request.user,
@@ -1902,6 +1904,26 @@ def review_qualification(request, pk):
     )
     messages.success(request, "審核結果已儲存。 / Review result saved.")
     return redirect(redirect_target)
+
+
+ONLINE_ORAL_EXAM_FILENAME = "線上口試 / Online oral exam"
+
+
+@role_required(Role.ADMIN)
+@require_POST
+@transaction.atomic
+def review_oral_exam_tutor(request, tutor_pk):
+    """2026-12-01(使用者回報考試名單的「口語能力審核」欄沒有通過/未通過按鈕):以線上口試取得資格的老師常常
+    沒有上傳過證明檔,原本欄位只顯示「尚未上傳」就沒有任何操作。這裡在沒有紀錄時建立一筆沒有檔案的
+    `QualificationDocument`(`original_filename` 標示線上口試),再交給既有的 `review_qualification()` 處理
+    通過/未通過,審核人員、AuditLog 與導向都沿用同一套。只限 NTNU 老師的口試報名使用,不改變一般上傳流程。"""
+    tutor = get_object_or_404(User, pk=tutor_pk, role=Role.TUTOR)
+    if request.POST.get("action") not in {"approve", "reject"}:
+        return HttpResponseBadRequest("Invalid review action")
+    document, _created = QualificationDocument.objects.get_or_create(
+        tutor=tutor, defaults={"original_filename": ONLINE_ORAL_EXAM_FILENAME}
+    )
+    return review_qualification(request, document.pk)
 
 
 @role_required(Role.ADMIN)

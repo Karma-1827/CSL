@@ -4289,12 +4289,46 @@ class OralExamRegistrationTests(TestCase):
         document.refresh_from_db()
         self.assertEqual(document.status, QualificationStatus.REJECTED)
 
-    def test_exam_schedule_card_shows_upload_prompt_when_no_qualification_document_exists(self):
+    def test_exam_schedule_shows_pass_fail_buttons_even_without_an_uploaded_document(self):
+        """2026-12-01:線上口試取得資格的老師常沒上傳過證明檔,欄位仍要有通過/未通過按鈕。"""
         self._create_confirmed_registration(self.ntnu_tutor, time(8, 0), time(11, 0), time(12, 0))
         self.client.force_login(self.admin)
         self.client.post(reverse("accounts:schedule_oral_exam"))
         response = self.client.get(reverse("accounts:dashboard"))
-        self.assertContains(response, "尚未上傳口語能力證明")
+        self.assertNotContains(response, "尚未上傳口語能力證明")
+        self.assertContains(response, reverse("accounts:review_oral_exam_tutor", args=[self.ntnu_tutor.pk]))
+
+    def test_pass_or_fail_without_a_document_creates_a_fileless_record_and_reviews_it(self):
+        from tutoring.models import QualificationDocument, QualificationStatus
+
+        self.client.force_login(self.admin)
+        url = reverse("accounts:review_oral_exam_tutor", args=[self.ntnu_tutor.pk])
+        response = self.client.post(url, {"action": "approve", "next": "oral-exam"})
+        self.assertRedirects(response, reverse("accounts:dashboard") + "#oral-exam")
+        document = QualificationDocument.objects.get(tutor=self.ntnu_tutor)
+        self.assertEqual(document.status, QualificationStatus.APPROVED)
+        self.assertFalse(document.file)
+        self.assertEqual(document.reviewed_by, self.admin)
+        self.assertTrue(AuditLog.objects.filter(event_type="QUALIFICATION_REVIEWED").exists())
+        # 之後仍可改判為未通過,不會重複建立紀錄
+        self.client.post(url, {"action": "reject", "next": "oral-exam"})
+        self.assertEqual(QualificationDocument.objects.filter(tutor=self.ntnu_tutor).count(), 1)
+        document.refresh_from_db()
+        self.assertEqual(document.status, QualificationStatus.REJECTED)
+        # 沒有檔案就不提供下載
+        self.assertEqual(self.client.get(reverse("accounts:download_qualification", args=[document.pk])).status_code, 404)
+        # 管理員行政檔案與審核清單不會因為沒有檔案而出錯
+        self.assertEqual(self.client.get(reverse("accounts:admin_user_profile", args=[self.ntnu_tutor.pk])).status_code, 200)
+        self.assertEqual(self.client.get(reverse("accounts:dashboard")).status_code, 200)
+
+    def test_non_admin_cannot_review_oral_exam_tutor(self):
+        self.client.force_login(self.ntnu_tutor)
+        response = self.client.post(
+            reverse("accounts:review_oral_exam_tutor", args=[self.ntnu_tutor.pk]), {"action": "approve"}
+        )
+        self.assertNotEqual(response.status_code, 200)
+        from tutoring.models import QualificationDocument
+        self.assertFalse(QualificationDocument.objects.filter(tutor=self.ntnu_tutor).exists())
 
     def _create_n_submitted_registrations(self, n):
         """2026-10-09(使用者要求「每次安排考試最多20人...已經滿了先停止報名」,接著

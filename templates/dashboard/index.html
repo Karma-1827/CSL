@@ -117,8 +117,8 @@
                       <td><a href="{% url 'accounts:admin_user_profile' document.tutor.pk %}"><strong>{{ document.tutor.bilingual_name }}</strong></a><small>{{ document.tutor.username }}</small>{% if document.oral_exam_pass_hint_type == 'MARYLAND_COURSE_ROSTER' %}<br><span class="result-text status-approved">系辦名冊：修課名單 <small>Dept. roster: course enrollment</small></span>{% elif document.oral_exam_pass_hint_type %}<br><span class="result-text status-approved">系辦名冊：語音通過 <small>Dept. roster: oral exam passed</small></span>{% endif %}</td>
                       <td>
                         <div class="qualification-file-links">
-                          <a href="{% url 'accounts:download_qualification' document.pk %}?intent=preview" target="_blank" rel="noopener">{{ document.original_filename }}</a>
-                          <a class="button button-secondary button-small" href="{% url 'accounts:download_qualification' document.pk %}" rel="noopener">下載 / Download</a>
+                          {% if document.file %}<a href="{% url 'accounts:download_qualification' document.pk %}?intent=preview" target="_blank" rel="noopener">{{ document.original_filename }}</a>
+                          <a class="button button-secondary button-small" href="{% url 'accounts:download_qualification' document.pk %}" rel="noopener">下載 / Download</a>{% else %}<span>{{ document.original_filename }}</span>{% endif %}
                         </div>
                       </td>
                       <td>{{ document.tutor_note|default:"—" }}</td>
@@ -152,8 +152,8 @@
                       <td><a href="{% url 'accounts:admin_user_profile' document.tutor.pk %}"><strong>{{ document.tutor.bilingual_name }}</strong></a><small>{{ document.tutor.username }}</small></td>
                       <td>
                         <div class="qualification-file-links">
-                          <a href="{% url 'accounts:download_qualification' document.pk %}?intent=preview" target="_blank" rel="noopener">{{ document.original_filename }}</a>
-                          <a class="button button-secondary button-small" href="{% url 'accounts:download_qualification' document.pk %}" rel="noopener">下載 / Download</a>
+                          {% if document.file %}<a href="{% url 'accounts:download_qualification' document.pk %}?intent=preview" target="_blank" rel="noopener">{{ document.original_filename }}</a>
+                          <a class="button button-secondary button-small" href="{% url 'accounts:download_qualification' document.pk %}" rel="noopener">下載 / Download</a>{% else %}<span>{{ document.original_filename }}</span>{% endif %}
                         </div>
                       </td>
                       <td><span class="result-text status-{{ document.status|lower }}">{{ document.get_status_display }}</span></td>

@@ -24,6 +24,7 @@ urlpatterns = [
     path("qualification/upload/", views.upload_qualification, name="upload_qualification"),
     path("qualification/<int:pk>/download/", views.download_qualification, name="download_qualification"),
     path("qualification/<int:pk>/review/", views.review_qualification, name="review_qualification"),
+    path("oral-exam/tutor/<int:tutor_pk>/review/", views.review_oral_exam_tutor, name="review_oral_exam_tutor"),
     path("roster/import/", views.roster_import, name="roster_import"),
     path("roster/import/quick/<str:category_code>/", views.roster_import_quick, name="roster_import_quick"),
     path("roster/import/template/<str:file_format>/", views.download_roster_template, name="roster_import_template"),

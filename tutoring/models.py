@@ -180,6 +180,9 @@ class QualificationDocument(models.Model):
         "口語能力證明 / Oral proficiency document",
         upload_to=qualification_upload_to,
         validators=[validate_qualification_file],
+        # 2026-12-01:老師以線上口試取得資格、沒有上傳過證明檔時,管理員在考試名單按通過/未通過會建立一筆
+        # 沒有檔案的紀錄(`original_filename` 標示「線上口試」);一般上傳流程仍然必填(表單層把關)。
+        blank=True,
     )
     original_filename = models.CharField(max_length=255)
     status = models.CharField(max_length=16, choices=QualificationStatus.choices, default=QualificationStatus.PENDING)
