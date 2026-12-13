@@ -7190,7 +7190,13 @@ td small {
 .oral-exam-past-card { margin-top: 14px; }
 
 /* 分頁列直接輸入頁數(static/js/page-jump.js 把「目前頁 / 總頁數」文字換成輸入框) */
-.page-jump { display: inline-flex; gap: 6px; align-items: center; }
-.page-jump-input { width: 3.8em; padding: 4px 6px; text-align: center; -moz-appearance: textfield; }
+.page-jump { display: inline-flex; flex-wrap: nowrap; gap: 8px; align-items: center; white-space: nowrap; }
+.page-jump > span { display: inline; white-space: nowrap; font-weight: 800; color: #8c1d40; line-height: 1; }
+.page-jump-input {
+  width: 3.4em; height: 36px; padding: 0 6px; box-sizing: border-box; text-align: center;
+  font-weight: 800; font-size: 0.95rem; color: #8c1d40; background: #fff;
+  border: 1.5px solid #d9b8c2; border-radius: 10px; -moz-appearance: textfield;
+}
+.page-jump-input:focus { outline: none; border-color: #8c1d40; box-shadow: 0 0 0 3px rgba(140, 29, 64, 0.15); }
 .page-jump-input::-webkit-outer-spin-button,
 .page-jump-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
