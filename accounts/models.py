@@ -452,6 +452,10 @@ class DashboardSection(models.TextChoices):
     QUALIFICATION = "QUALIFICATION", "口語能力證明 / Qualification"
     HOURS = "HOURS", "輔導時數／課表 / Hours and schedule"
     INCIDENT_REPORTS = "INCIDENT_REPORTS", "異常回報 / Incident reports"
+    # 2026-12-14(使用者要求「現在有任何更新都要在 tutor/tutee 對應欄位呈現/通知」)新增三類
+    ORAL_EXAM = "ORAL_EXAM", "線上口語考試 / Oral exam"
+    RELEASE_RESULTS = "RELEASE_RESULTS", "解除配對結果 / Release results"
+    SCHEDULE = "SCHEDULE", "我的課表 / Schedule"
 
 
 class DashboardReadState(models.Model):

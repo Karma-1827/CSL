@@ -24,6 +24,7 @@ from tutoring.models import (
     ClassReviewDecision,
     ClassReviewStatus,
     ClassSession,
+    ClassSessionStatus,
     ConfirmationStatus,
     IncidentReport,
     IncidentReportCategory,
@@ -3679,6 +3680,29 @@ class OralExamRegistrationTests(TestCase):
         self._submit(self.ntnu_tutor)
         self.assertEqual(OralExamRegistration.objects.count(), 1)
 
+    def test_oral_exam_badge_for_result_review_and_schedule_publication(self):
+        """2026-12-14:線上口語考試側邊欄未讀數,點進分頁後清掉。"""
+        from tutoring.models import QualificationStatus
+
+        self.client.force_login(self.ntnu_tutor)
+        # 新開放的報名公告 → 1
+        self.assertEqual(self.client.get(reverse("accounts:dashboard")).context["oral_exam_unread_count"], 1)
+        self.client.post(reverse("accounts:mark_dashboard_section_read", args=["ORAL_EXAM"]))
+        self.assertEqual(self.client.get(reverse("accounts:dashboard")).context["oral_exam_unread_count"], 0)
+        # 管理員登記並公布考試時間、之後給出結果 → 有新變動
+        self._record_exam_result(QualificationStatus.REJECTED, reviewed_on=timezone.localdate())
+        OralExamRegistration.objects.update(
+            reviewed_at=timezone.now(), schedule_published_at=timezone.now(), exam_time=time(9, 0)
+        )
+        response = self.client.get(reverse("accounts:dashboard"))
+        self.assertGreaterEqual(response.context["oral_exam_unread_count"], 2)
+        self.assertContains(response, 'data-dashboard-target="oral-exam" data-mark-read-url')
+
+    def test_admin_sidebar_counts_pending_oral_exam_registrations(self):
+        self._submit(self.ntnu_tutor)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(reverse("accounts:dashboard")).context["oral_exam_pending_count"], 1)
+
     def test_ntnu_tutor_can_submit_a_registration(self):
         response = self._submit(self.ntnu_tutor)
         self.assertRedirects(response, reverse("accounts:dashboard") + "#oral-exam")
@@ -4470,6 +4494,40 @@ class DashboardSectionNotificationTests(TestCase):
             is_active=False,
         )
         self.pairing = Pairing.objects.create(semester=self.semester, tutor=self.tutor, tutee=self.tutee)
+
+    def test_release_results_badge_for_counterpart_request_and_decision(self):
+        """2026-12-14:對方提出申請、或處理結果出爐,都要在「解除配對結果」冒出提示。"""
+        request_row = PairingReleaseRequest.objects.create(
+            pairing=self.pairing, requested_by=self.tutor, reason=PairingReleaseReason.NO_SHOW,
+        )
+        self.client.force_login(self.tutee)
+        self.assertEqual(self.client.get(reverse("accounts:dashboard")).context["release_results_unread_count"], 1)
+        self.client.force_login(self.tutor)  # 申請人自己:尚未有結果,不提示
+        self.assertEqual(self.client.get(reverse("accounts:dashboard")).context["release_results_unread_count"], 0)
+        PairingReleaseRequest.objects.filter(pk=request_row.pk).update(
+            status=PairingReleaseStatus.REJECTED, reviewed_at=timezone.now()
+        )
+        self.assertEqual(self.client.get(reverse("accounts:dashboard")).context["release_results_unread_count"], 1)
+        self.client.post(reverse("accounts:mark_dashboard_section_read", args=["RELEASE_RESULTS"]))
+        self.assertEqual(self.client.get(reverse("accounts:dashboard")).context["release_results_unread_count"], 0)
+
+    def test_schedule_badge_for_classes_created_or_cancelled_by_the_other_party(self):
+        session = ClassSession.objects.create(
+            pairing=self.pairing, class_date=timezone.localdate() + timedelta(days=3), start_time=time(10),
+            duration=Decimal("1.0"), created_by=self.tutor,
+        )
+        self.client.force_login(self.tutor)  # 自己排的課不提示
+        self.assertEqual(self.client.get(reverse("accounts:dashboard")).context["schedule_unread_count"], 0)
+        self.client.force_login(self.tutee)
+        response = self.client.get(reverse("accounts:dashboard"))
+        self.assertEqual(response.context["schedule_unread_count"], 1)
+        self.assertContains(response, 'data-dashboard-target="schedule" data-mark-read-url')
+        self.client.post(reverse("accounts:mark_dashboard_section_read", args=["SCHEDULE"]))
+        self.assertEqual(self.client.get(reverse("accounts:dashboard")).context["schedule_unread_count"], 0)
+        ClassSession.objects.filter(pk=session.pk).update(
+            status=ClassSessionStatus.CANCELLED, cancelled_by=self.tutor, cancelled_at=timezone.now()
+        )
+        self.assertEqual(self.client.get(reverse("accounts:dashboard")).context["schedule_unread_count"], 1)
 
     def test_qualification_badge_appears_after_decision_and_clears_after_viewing(self):
         QualificationDocument.objects.create(

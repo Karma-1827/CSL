@@ -376,6 +376,8 @@ def dashboard(request):
     qualification_unread_count = 0
     hours_unread_count = 0
     incident_reports_unread_count = 0
+    release_results_unread_count = 0
+    schedule_unread_count = 0
     if request.user.role in (Role.TUTOR, Role.TUTEE):
         dashboard_last_viewed = {
             row.section: row.last_viewed_at
@@ -397,6 +399,32 @@ def dashboard(request):
             incident_qs = incident_qs.filter(resolved_at__gt=incident_last_viewed)
         incident_reports_unread_count = incident_qs.count()
 
+        # 2026-12-14:解除配對結果(對方提出新申請、或自己涉及的申請有了處理結果)
+        release_last_viewed = dashboard_last_viewed.get(DashboardSection.RELEASE_RESULTS)
+        release_qs = PairingReleaseRequest.objects.filter(
+            Q(pairing__tutor=request.user) | Q(pairing__tutee=request.user)
+        )
+        new_from_counterpart = Q(created_at__gt=release_last_viewed) if release_last_viewed else Q()
+        new_decision = Q(reviewed_at__isnull=False)
+        if release_last_viewed:
+            new_decision &= Q(reviewed_at__gt=release_last_viewed)
+        release_results_unread_count = release_qs.filter(
+            (~Q(requested_by=request.user) & new_from_counterpart) | new_decision
+        ).distinct().count()
+
+        # 2026-12-14:我的課表——對方新排的課、或被對方/管理員取消的未來課程
+        schedule_last_viewed = dashboard_last_viewed.get(DashboardSection.SCHEDULE)
+        schedule_today = timezone.localdate()
+        schedule_qs = ClassSession.objects.filter(
+            Q(pairing__tutor=request.user) | Q(pairing__tutee=request.user), class_date__gte=schedule_today
+        )
+        created_new = ~Q(created_by=request.user) & Q(status=ClassSessionStatus.SCHEDULED)
+        cancelled_new = Q(status=ClassSessionStatus.CANCELLED) & ~Q(cancelled_by=request.user)
+        if schedule_last_viewed:
+            created_new &= Q(created_at__gt=schedule_last_viewed)
+            cancelled_new &= Q(cancelled_at__gt=schedule_last_viewed)
+        schedule_unread_count = schedule_qs.filter(created_new | cancelled_new).distinct().count()
+
         if request.user.role == Role.TUTOR:
             qualification_last_viewed = dashboard_last_viewed.get(DashboardSection.QUALIFICATION)
             qualification = QualificationDocument.objects.filter(tutor=request.user).first()
@@ -412,6 +440,8 @@ def dashboard(request):
         "qualification_unread_count": qualification_unread_count,
         "hours_unread_count": hours_unread_count,
         "incident_reports_unread_count": incident_reports_unread_count,
+        "release_results_unread_count": release_results_unread_count,
+        "schedule_unread_count": schedule_unread_count,
     }
     if request.user.role == Role.ADMIN:
         semester_rows = list(Semester.objects.select_related("program").order_by("-starts_on"))
@@ -450,6 +480,10 @@ def dashboard(request):
                 key=lambda row: (row.exam_time is None, row.exam_time or time(0, 0), row.submitted_at),
             )
             if oral_exam_announcement else []
+        )
+        # 2026-12-14:Admin 側邊欄——這一輪還沒處理(待核對)的報名數
+        oral_exam_pending_count = sum(
+            1 for row in oral_exam_registrations if row.review_status == OralExamRegistrationReviewStatus.PENDING
         )
         oral_exam_published_count = sum(1 for row in oral_exam_scheduled_registrations if row.is_schedule_published)
         # 2026-11-24:過去的口試(口試當天 17:30 後設定被自動清除,報名資料仍以 exam_date 保留)各自成一張小卡片,新的在前。
@@ -746,6 +780,7 @@ def dashboard(request):
                 "oral_exam_registrations": oral_exam_registrations,
                 "oral_exam_scheduled_registrations": oral_exam_scheduled_registrations,
                 "oral_exam_published_count": oral_exam_published_count,
+                "oral_exam_pending_count": oral_exam_pending_count,
                 "oral_exam_past_exams": oral_exam_past_exams,
                 "roster_q": roster_q,
                 "roster_role": roster_role,
@@ -954,6 +989,27 @@ def dashboard(request):
         oral_exam_show_announcement = bool(
             oral_exam_announcement and oral_exam_announcement.is_registration_open and not oral_exam_passed
         )
+        # 2026-12-14:側邊欄「線上口語考試」未讀數——新的結果公告、管理員對報名的處理
+        # (登記/補件/其他)、考試時間公布、以及新開放的報名公告
+        oral_exam_last_viewed = dashboard_last_viewed.get(DashboardSection.ORAL_EXAM)
+
+        def _oral_new(moment):
+            return bool(moment and (oral_exam_last_viewed is None or moment > oral_exam_last_viewed))
+
+        oral_exam_unread_count = 0
+        if is_ntnu_tutor:
+            oral_result_doc = QualificationDocument.objects.filter(tutor=request.user).first()
+            if oral_exam_result and _oral_new(oral_result_doc.reviewed_at):
+                oral_exam_unread_count += 1
+            if my_oral_exam_registration:
+                if _oral_new(my_oral_exam_registration.reviewed_at):
+                    oral_exam_unread_count += 1
+                if my_oral_exam_registration.is_schedule_published and _oral_new(
+                    my_oral_exam_registration.schedule_published_at
+                ):
+                    oral_exam_unread_count += 1
+            if oral_exam_show_announcement and _oral_new(oral_exam_announcement.updated_at):
+                oral_exam_unread_count += 1
         participant_pairings = list(
             Pairing.objects.filter(
                 Q(tutor=request.user) | Q(tutee=request.user)
@@ -1147,6 +1203,7 @@ def dashboard(request):
                 "oral_exam_result": oral_exam_result,
                 "oral_exam_passed": oral_exam_passed,
                 "oral_exam_show_announcement": oral_exam_show_announcement,
+                "oral_exam_unread_count": oral_exam_unread_count,
                 "oral_exam_max_registrations": ORAL_EXAM_MAX_REGISTRATIONS,
             }
         )
