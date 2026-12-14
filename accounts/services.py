@@ -602,3 +602,49 @@ def reset_finished_oral_exam(now=None):
             metadata={"exam_date": exam_date.isoformat(), "registrations": registration_count},
         )
     return True
+
+
+def oral_exam_result_for_tutor(tutor):
+    """2026-12-14(使用者要求):老師在 MPTS 線上口試的結果公告。
+
+    結果存在 `QualificationDocument.status`(考試名單的通過/未通過按鈕就是改這個,見
+    `review_oral_exam_tutor()`),不另外建欄位。判斷「這是線上口試的結果」的依據:該老師有已登記
+    (`CONFIRMED`)的口試報名,且審核時間(`reviewed_at`)的日期不早於該場考試日——取審核日以前
+    最近的一場考試當作這次結果對應的考試。沒有審核結果(待審/已撤回)、或沒有任何已登記報名
+    (例如純粹用證明檔通過)都回傳 `None`。已知限制:若老師已登記某場考試、之後又以證明檔審核通過,
+    會被當成該場考試的結果。
+    """
+    from tutoring.models import QualificationDocument, QualificationStatus
+
+    document = QualificationDocument.objects.filter(tutor=tutor).first()
+    if not document or not document.reviewed_at:
+        return None
+    if document.status not in {QualificationStatus.APPROVED, QualificationStatus.REJECTED}:
+        return None
+    reviewed_date = timezone.localtime(document.reviewed_at).date()
+    registration = (
+        OralExamRegistration.objects.filter(
+            tutor=tutor,
+            review_status=OralExamRegistrationReviewStatus.CONFIRMED,
+            exam_date__lte=reviewed_date,
+        )
+        .order_by("-exam_date")
+        .first()
+    )
+    if not registration:
+        return None
+    roster = getattr(tutor, "roster_entry", None)
+    level_labels = {
+        EducationLevel.BACHELOR: "大學部",
+        EducationLevel.MASTER: "碩士班",
+        EducationLevel.DOCTORAL: "博士班",
+    }
+    exam_date = registration.exam_date
+    return {
+        "passed": document.status == QualificationStatus.APPROVED,
+        "level": level_labels.get(roster.education_level, "") if roster else "",
+        "name": tutor.name_zh or tutor.bilingual_name,
+        "student_id": tutor.username,
+        "exam_date_text": f"{exam_date.year}年{exam_date.month:02d}月{exam_date.day:02d}日",
+        "exam_date_text_en": exam_date.strftime("%B %d, %Y").replace(" 0", " "),
+    }

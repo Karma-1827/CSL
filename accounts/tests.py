@@ -3393,7 +3393,7 @@ class OralExamAnnouncementTests(TestCase):
     def test_tutor_sees_full_text_only_once_published(self):
         OralExamAnnouncement.objects.create(
             exam_date=date(2026, 10, 27),
-            registration_deadline=timezone.make_aware(datetime(2026, 10, 7, 17, 0)),
+            registration_deadline=timezone.now() + timedelta(days=30),
             is_published=False,
         )
         self.client.force_login(self.ntnu_tutor)
@@ -3407,18 +3407,18 @@ class OralExamAnnouncementTests(TestCase):
         self.assertIn('<span class="oral-exam-highlight">2026/10/27（二）</span>將舉行線上語音口試', content)
         self.assertIn("戶名：王雪妮", content)
 
-    def test_tutor_sees_closed_label_after_deadline_but_text_stays_visible(self):
+    def test_tutor_does_not_see_the_announcement_after_the_deadline(self):
+        """2026-12-14(使用者要求「已截止的公告就不用在呈現了」)。"""
         OralExamAnnouncement.objects.create(
             exam_date=timezone.localdate() - timedelta(days=1),
             registration_deadline=timezone.now() - timedelta(hours=1),
             is_published=True,
         )
         self.client.force_login(self.ntnu_tutor)
-        response = self.client.get(reverse("accounts:dashboard"))
-        content = response.content.decode()
-        self.assertIn("報名已截止", content)
+        content = self.client.get(reverse("accounts:dashboard")).content.decode()
+        self.assertNotIn("將舉行線上語音口試", content)
         self.assertNotIn("報名開放中", content)
-        self.assertIn("將舉行線上語音口試", content)
+        self.assertIn("目前沒有線上口語考試公告", content)
 
     def _post_setup(self, **extra):
         data = {"exam_date": "2026-10-27", "registration_deadline": "2026-10-07T17:00", "action": "publish"}
@@ -3618,6 +3618,66 @@ class OralExamRegistrationTests(TestCase):
         response = self.client.get(reverse("accounts:dashboard"))
         self.assertContains(response, "button-success is-active")
         self.assertContains(response, "button-danger is-dimmed")
+
+    def _record_exam_result(self, status, reviewed_on=date(2026, 10, 28)):
+        from tutoring.models import QualificationDocument
+
+        self._submit(self.ntnu_tutor)
+        registration = OralExamRegistration.objects.get()
+        registration.review_status = OralExamRegistrationReviewStatus.CONFIRMED
+        registration.save()
+        document = QualificationDocument.objects.create(
+            tutor=self.ntnu_tutor, original_filename="線上口試", status=status,
+        )
+        QualificationDocument.objects.filter(pk=document.pk).update(
+            reviewed_at=timezone.make_aware(datetime.combine(reviewed_on, time(10, 0)))
+        )
+
+    def test_passed_tutor_sees_result_notice_and_no_next_announcement(self):
+        """2026-12-14(使用者要求):通過者看到結果公告,且不再看到下一次公告/報名。"""
+        from tutoring.models import QualificationStatus
+
+        User.objects.filter(pk=self.ntnu_tutor.pk).update(name_zh="師大老師")
+        self._record_exam_result(QualificationStatus.APPROVED)
+        self.client.force_login(self.ntnu_tutor)
+        content = self.client.get(reverse("accounts:dashboard")).content.decode()
+        self.assertIn("本系碩士班學生師大老師，學號ORALREG-NTNU-TUTOR，通過本系於2026年10月27日舉行之「華語口語與表達」考試。", content)
+        self.assertNotIn("將舉行線上語音口試", content)
+        self.assertNotIn("立即報名", content)
+        self.assertNotIn("我的報名", content)
+
+    def test_failed_tutor_sees_result_notice_and_still_sees_open_announcement(self):
+        from tutoring.models import QualificationStatus
+
+        self._record_exam_result(QualificationStatus.REJECTED)
+        OralExamAnnouncement.objects.update(exam_date=date(2027, 3, 1))
+        self.client.force_login(self.ntnu_tutor)
+        content = self.client.get(reverse("accounts:dashboard")).content.decode()
+        self.assertIn("未通過本系於2026年10月27日舉行之「華語口語與表達」考試。", content)
+        self.assertIn("將舉行線上語音口試", content)
+        self.assertIn("立即報名", content)
+
+    def test_no_result_notice_without_a_confirmed_registration_or_before_the_exam_date(self):
+        from tutoring.models import QualificationDocument, QualificationStatus
+
+        QualificationDocument.objects.create(
+            tutor=self.ntnu_tutor, original_filename="q.pdf", status=QualificationStatus.APPROVED,
+        )
+        QualificationDocument.objects.update(reviewed_at=timezone.now())
+        self.client.force_login(self.ntnu_tutor)
+        self.assertNotIn("舉行之「華語口語與表達」考試", self.client.get(reverse("accounts:dashboard")).content.decode())
+        # 審核日早於考試日:不是這場考試的結果
+        QualificationDocument.objects.all().delete()
+        self._record_exam_result(QualificationStatus.APPROVED, reviewed_on=date(2026, 10, 20))
+        self.assertNotIn("舉行之「華語口語與表達」考試", self.client.get(reverse("accounts:dashboard")).content.decode())
+
+    def test_passed_tutor_cannot_register_again(self):
+        from tutoring.models import QualificationStatus
+
+        self._record_exam_result(QualificationStatus.APPROVED)
+        OralExamAnnouncement.objects.update(exam_date=date(2027, 3, 1))
+        self._submit(self.ntnu_tutor)
+        self.assertEqual(OralExamRegistration.objects.count(), 1)
 
     def test_ntnu_tutor_can_submit_a_registration(self):
         response = self._submit(self.ntnu_tutor)

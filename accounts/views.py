@@ -134,6 +134,7 @@ from .services import (
     OralExamPassListImportError,
     RosterImportFileError,
     count_online_users,
+    oral_exam_result_for_tutor,
     import_department_oral_exam_pass_list,
     import_roster_entries,
     import_roster_ids,
@@ -946,6 +947,13 @@ def dashboard(request):
             if oral_exam_announcement else 0
         )
         oral_exam_registration_full = oral_exam_registered_count >= ORAL_EXAM_MAX_REGISTRATIONS
+        # 2026-12-14(使用者要求):線上口試結果公告;已通過者不再看到下一次的公告/報名,
+        # 未通過者仍可看到下次考試。已截止的公告不再呈現(報名紀錄摘要不受影響)。
+        oral_exam_result = oral_exam_result_for_tutor(request.user) if is_ntnu_tutor else None
+        oral_exam_passed = bool(oral_exam_result and oral_exam_result["passed"])
+        oral_exam_show_announcement = bool(
+            oral_exam_announcement and oral_exam_announcement.is_registration_open and not oral_exam_passed
+        )
         participant_pairings = list(
             Pairing.objects.filter(
                 Q(tutor=request.user) | Q(tutee=request.user)
@@ -1136,6 +1144,9 @@ def dashboard(request):
                 "oral_exam_registration_form": oral_exam_registration_form,
                 "oral_exam_registered_count": oral_exam_registered_count,
                 "oral_exam_registration_full": oral_exam_registration_full,
+                "oral_exam_result": oral_exam_result,
+                "oral_exam_passed": oral_exam_passed,
+                "oral_exam_show_announcement": oral_exam_show_announcement,
                 "oral_exam_max_registrations": ORAL_EXAM_MAX_REGISTRATIONS,
             }
         )
@@ -2172,6 +2183,10 @@ def submit_oral_exam_registration(request):
         raise Http404
     if not announcement.is_registration_open:
         messages.error(request, "報名已截止。 / Registration has closed.")
+        return redirect(redirect_target)
+    prior_result = oral_exam_result_for_tutor(request.user)
+    if prior_result and prior_result["passed"]:
+        messages.error(request, "您已通過線上口語考試，無需再報名。 / You have already passed the oral exam.")
         return redirect(redirect_target)
     existing = OralExamRegistration.objects.filter(tutor=request.user, exam_date=announcement.exam_date).first()
     # 2026-10-07(使用者要求「如果admin檢查可以，狀態就顯示已登記，然後tutor介面就不能

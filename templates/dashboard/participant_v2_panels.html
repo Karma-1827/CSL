@@ -21,8 +21,15 @@
 {% if is_ntnu_tutor %}
 <section class="dashboard-view" data-dashboard-panel="oral-exam">
   <div class="view-heading"><span>ORAL EXAM</span><h2>線上口語考試 <small>Online oral exam</small></h2></div>
+  {% if oral_exam_result %}
+    <section class="panel">
+      <div class="panel-heading"><div><span class="eyebrow">RESULT</span><h2>口試結果 <small>Exam result</small></h2></div><span class="status-badge oral-exam-capacity-badge {% if oral_exam_result.passed %}status-approved{% else %}status-rejected{% endif %}">{% if oral_exam_result.passed %}通過 / Passed{% else %}未通過 / Not passed{% endif %}</span></div>
+      <p class="oral-exam-text">本系{{ oral_exam_result.level }}學生{{ oral_exam_result.name }}，學號{{ oral_exam_result.student_id }}，{% if oral_exam_result.passed %}通過{% else %}未通過{% endif %}本系於{{ oral_exam_result.exam_date_text }}舉行之「華語口語與表達」考試。<br>{% if oral_exam_result.passed %}Passed{% else %}Did not pass{% endif %} the department's "Chinese Oral Expression" exam held on {{ oral_exam_result.exam_date_text_en }}.</p>
+    </section>
+  {% endif %}
+  {% if oral_exam_show_announcement or not oral_exam_result and not my_oral_exam_registration %}
   <section class="panel">
-    {% if oral_exam_announcement %}
+    {% if oral_exam_show_announcement %}
       {% comment %}
         2026-10-09(使用者要求「每次安排考試最多20人...歷年考試檔案下方，多一個標籤，
         顯示目前報名人數（X/20）」,接著澄清「他們都已經繳費了，所以我才說要從報名
@@ -55,7 +62,9 @@
       <div class="empty-state">目前沒有線上口語考試公告。 / No oral exam announcement right now.</div>
     {% endif %}
   </section>
-  {% if my_oral_exam_registration.is_confirmed %}
+  {% endif %}
+  {% if oral_exam_passed %}{% comment %}已通過:不再顯示下一次的報名資訊{% endcomment %}
+  {% elif my_oral_exam_registration.is_confirmed %}
     {% comment %}
       2026-10-07(使用者要求「如果admin檢查可以，狀態就顯示已登記，然後tutor介面就不能
       再更改時間段了」):管理員登記後,不論報名本身是否還在開放期間內,都改成唯讀顯示,
