@@ -302,10 +302,11 @@ class SemesterSettingsForm(forms.ModelForm):
 
     class Meta:
         model = Semester
-        fields = ("name_zh", "name_en", "starts_on", "ends_on", "is_active", "program")
+        fields = ("name_zh", "name_en", "starts_on", "ends_on", "makeup_extended_until", "is_active", "program")
         widgets = {
             "starts_on": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
             "ends_on": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            "makeup_extended_until": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
         }
 
     def __init__(self, *args, **kwargs):

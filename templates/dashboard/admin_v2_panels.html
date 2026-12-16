@@ -14,7 +14,7 @@
           <div class="semester-setting-row">
             <span class="semester-setting-name"><strong>{{ semester.name_zh }}</strong><small>{{ semester.name_en }}</small></span>
             <span class="semester-setting-program">{% if semester.program %}{{ semester.program.name_zh }}<small>{{ semester.program.name_en }}</small>{% else %}舊版共用期間<small>Legacy shared period</small>{% endif %}</span>
-            <span class="semester-setting-dates"><time>{{ semester.starts_on|date:"Y/m/d" }}</time><i aria-hidden="true">→</i><time>{{ semester.ends_on|date:"Y/m/d" }}</time></span>
+            <span class="semester-setting-dates"><time>{{ semester.starts_on|date:"Y/m/d" }}</time><i aria-hidden="true">→</i><time>{{ semester.ends_on|date:"Y/m/d" }}</time>{% if semester.makeup_extended_until %}<small>補登至 {{ semester.makeup_extended_until|date:"Y/m/d" }}</small>{% endif %}</span>
             <span class="semester-setting-status status-{{ semester.lifecycle_status|lower }}">{% if semester.lifecycle_status == 'CURRENT' %}目前學期<small>Current</small>{% elif semester.lifecycle_status == 'FUTURE' %}未來學期<small>Upcoming</small>{% else %}已結束<small>Ended</small>{% endif %}</span>
             <div class="semester-setting-actions">
               {% if semester.pk not in semester_ids_with_pairings %}

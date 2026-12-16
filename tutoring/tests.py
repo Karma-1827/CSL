@@ -1669,6 +1669,57 @@ class ClassWorkflowTests(TestCase):
             "remarks": "",
         }
 
+    def test_makeup_extension_allows_late_completion_but_no_new_classes(self):
+        today = timezone.localdate()
+        session = ClassSession.objects.create(
+            pairing=self.pairing, class_date=today - timedelta(days=5), start_time=time(10),
+            duration=Decimal("1.0"), created_by=self.tutor,
+        )
+        self.semester.ends_on = today - timedelta(days=3)
+        self.semester.save()
+        synchronize_matching_state()
+        with self.assertRaises(ValidationError):
+            check_in(session_id=session.pk, participant=self.tutee, reason="忘記")
+
+        self.semester.makeup_extended_until = today + timedelta(days=9)
+        self.semester.full_clean()
+        self.semester.save()
+        for user in (self.tutor, self.tutee):
+            check_in(session_id=session.pk, participant=user, reason="忘記")
+            submit_class_record(session_id=session.pk, author=user, data=self.record_data("補登"), reason="忘記")
+        for user in (self.tutor, self.tutee):
+            confirm_counterpart(session_id=session.pk, reviewer=user, status=ConfirmationStatus.CONFIRMED)
+        self.assertEqual(ClassReview.objects.get(session=session).status, ClassReviewStatus.PENDING)
+        self.pairing.refresh_from_db()
+        with self.assertRaises(ValidationError):
+            schedule_classes(
+                tutor=self.tutor, pairing=self.pairing, class_date=today + timedelta(days=1),
+                start_time=time(10), duration="1.0",
+            )
+
+    def test_makeup_extension_lifts_the_tutor_makeup_limit(self):
+        today = timezone.localdate()
+        sessions = [
+            ClassSession.objects.create(
+                pairing=self.pairing, class_date=today - timedelta(days=12 - index), start_time=time(10),
+                duration=Decimal("1.0"), created_by=self.tutor,
+            )
+            for index in range(6)
+        ]
+        self.semester.ends_on = today - timedelta(days=3)
+        self.semester.makeup_extended_until = today + timedelta(days=9)
+        self.semester.save()
+        for session in sessions:
+            check_in(session_id=session.pk, participant=self.tutor, reason="忘記")
+            submit_class_record(session_id=session.pk, author=self.tutor, data=self.record_data("補登"), reason="忘記")
+        self.assertEqual(Attendance.objects.filter(participant=self.tutor, is_makeup=True).count(), 6)
+        self.assertEqual(ClassRecord.objects.filter(author=self.tutor, is_makeup=True).count(), 6)
+
+    def test_makeup_extension_must_be_after_the_end_date(self):
+        self.semester.makeup_extended_until = self.semester.ends_on
+        with self.assertRaises(ValidationError):
+            self.semester.full_clean()
+
     def test_schedule_class_outside_semester_error_names_the_exact_semester_dates(self):
         """2026-09-16(使用者要求):錯誤訊息附上確切的學期起訖日,不要只說「須在本學期
         內」卻不講範圍是什麼。"""

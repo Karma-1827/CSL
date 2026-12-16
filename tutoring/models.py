@@ -211,6 +211,12 @@ class Semester(models.Model):
     starts_on = models.DateField("開始日期 / Start date")
     ends_on = models.DateField("結束日期 / End date")
     is_active = models.BooleanField("啟用 / Enabled", default=True)
+    # 只延長簽到與課堂紀錄的補登期限;排課範圍、學期狀態與證明開放時間仍看 ends_on。
+    makeup_extended_until = models.DateField(
+        "補登延長至 / Makeup extended until", null=True, blank=True,
+        help_text="選填。只延長補簽到與補課堂紀錄(至當天 23:59),不開放排課。 / "
+                  "Optional. Extends late check-ins and records only (until 23:59); no new scheduling.",
+    )
     # NULL = legacy shared period, predating per-program scoping (2026-08). Kept so existing
     # Semester rows and every Pairing/ClassSession that already references them keep working
     # without a data migration. New periods created going forward should always set a program;
@@ -230,6 +236,8 @@ class Semester(models.Model):
     def clean(self):
         if self.starts_on and self.ends_on and self.starts_on > self.ends_on:
             raise ValidationError("學期結束日不可早於開始日。 / End date cannot be before start date.")
+        if self.makeup_extended_until and self.ends_on and self.makeup_extended_until <= self.ends_on:
+            raise ValidationError("補登延長日須晚於學期結束日。 / The makeup extension must be after the end date.")
         if self.is_active and self.starts_on and self.ends_on:
             overlap = Semester.objects.filter(
                 is_active=True, program=self.program, starts_on__lte=self.ends_on, ends_on__gte=self.starts_on
@@ -252,7 +260,10 @@ class Semester(models.Model):
 
     @property
     def makeup_deadline_at(self):
-        value = datetime.combine(self.ends_on + timedelta(days=1), time(23, 59, 59))
+        last_day = self.ends_on + timedelta(days=1)
+        if self.makeup_extended_until:
+            last_day = max(last_day, self.makeup_extended_until)
+        value = datetime.combine(last_day, time(23, 59, 59))
         return timezone.make_aware(value, timezone.get_current_timezone())
 
     @property

@@ -55,7 +55,7 @@ class QualificationDocumentAdmin(admin.ModelAdmin):
 
 @admin.register(Semester)
 class SemesterAdmin(admin.ModelAdmin):
-    list_display = ("name_zh", "name_en", "starts_on", "ends_on", "is_active")
+    list_display = ("name_zh", "name_en", "starts_on", "ends_on", "makeup_extended_until", "is_active")
     list_filter = ("is_active",)
 
 
