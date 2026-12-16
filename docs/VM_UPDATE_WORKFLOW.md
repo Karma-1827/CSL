@@ -685,6 +685,8 @@ Git 僅同步程式碼、migration、template、static source、部署範本及�
 - **2026-08-21（一）**：操作者 Claude Code。上一版 `af7fc38` → 新版 `6e5ec53`（`188b7c3`：`/system-admin/` 白名單改為整個師大網段 `140.122.0.0/16`（先前逐一加 `/24` 白名單追不上實際觀察到的多個不同校內來源網段，這次未含在本次程式部署內，屬 Nginx 設定變更，已於當天先行套用；`6e5ec53`：註冊安全問題三選單改為即時互斥選取，選過的題目自動從其他兩個選單停用，伺服器端重複檢查不變）。無 migration。部署前備份：`/var/backups/mpts/20260821-154707`。驗收：`https://mpts.tcsl.ntnu.edu.tw/` 回應 200、新增的 `static/js/security-questions.js` 回應 200。這次 `git checkout --detach` 乾淨無衝突。
 - **2026-08-18**：操作者 Claude Code。上一版 `859f48e` → 新版 `af7fc38`（配色改為師大酒紅/金色系 + 頁首並列師大校徽與華語系 logo，`603eace`/`af7fc38`）。無 migration。部署前備份：`/var/backups/mpts/20260818-171119`。驗收：`https://mpts.tcsl.ntnu.edu.tw/` 回應 200，`app.css` 內容確認為新色票、`ntnu-logo.png` 回應 200，`link` 標籤 cache-busting 版本正確更新。過程中發現 `deploy/backup_mpts.sh` 先前是用 `scp`/`install` 手動佈署到 VM 上（在該檔案真正進入 git 歷史之前），與這次 `git checkout --detach` 的目標 commit 衝突（unmerged untracked file）；核對兩者內容位元組相同後刪除未追蹤版本再重試，之後的部署不會再遇到這個特定衝突。
 
+- **2026-12-16(第一百八十一次)**:操作者 Claude Code(依使用者指示)。`92bd3fd` → `e8c6a19`:學期新增 `makeup_extended_until`(只延長簽到與課堂紀錄期限,不開放排課;該學期不限老師補登次數)。migration `tutoring.0049`。686 項測試通過。部署前備份 `/var/backups/mpts/20261216-215709`。重啟後首次請求短暫 502(worker 啟動中),之後連續 200。資料異動:MARYLAND 115學年度第1學期 `makeup_extended_until=2026-12-25`(寫入 `SEMESTER_UPDATED` AuditLog)。臨時 sudo 授權已移除並確認失效。
+
 ## 12. 封測結束資料清理紀錄
 
 正式上線前的資料庫/media 清理不是「部署新程式」，獨立於第 11 節的部署紀錄之外記錄於此。
