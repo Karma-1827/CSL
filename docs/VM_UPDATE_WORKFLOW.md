@@ -686,6 +686,7 @@ Git 僅同步程式碼、migration、template、static source、部署範本及�
 - **2026-08-18**：操作者 Claude Code。上一版 `859f48e` → 新版 `af7fc38`（配色改為師大酒紅/金色系 + 頁首並列師大校徽與華語系 logo，`603eace`/`af7fc38`）。無 migration。部署前備份：`/var/backups/mpts/20260818-171119`。驗收：`https://mpts.tcsl.ntnu.edu.tw/` 回應 200，`app.css` 內容確認為新色票、`ntnu-logo.png` 回應 200，`link` 標籤 cache-busting 版本正確更新。過程中發現 `deploy/backup_mpts.sh` 先前是用 `scp`/`install` 手動佈署到 VM 上（在該檔案真正進入 git 歷史之前），與這次 `git checkout --detach` 的目標 commit 衝突（unmerged untracked file）；核對兩者內容位元組相同後刪除未追蹤版本再重試，之後的部署不會再遇到這個特定衝突。
 
 - **2026-12-16(第一百八十一次)**:操作者 Claude Code(依使用者指示)。`92bd3fd` → `e8c6a19`:學期新增 `makeup_extended_until`(只延長簽到與課堂紀錄期限,不開放排課;該學期不限老師補登次數)。migration `tutoring.0049`。686 項測試通過。部署前備份 `/var/backups/mpts/20261216-215709`。重啟後首次請求短暫 502(worker 啟動中),之後連續 200。資料異動:MARYLAND 115學年度第1學期 `makeup_extended_until=2026-12-25`(寫入 `SEMESTER_UPDATED` AuditLog)。臨時 sudo 授權已移除並確認失效。
+- **2026-12-17(第一百八十二次)**:操作者 Claude Code(依使用者指示)。`e8c6a19` → `3f21a65`:Admin「課程審核」依學生計畫分成「師大外籍生」「馬里蘭」兩個小分頁(分頁參數改為 `ntnu_`/`maryland_` 前綴)。無 migration。687 項測試通過(修正新增測試的變數後重跑 `ClassWorkflowTests` 通過)。部署前備份 `/var/backups/mpts/20261217-143715`(db.dump 4.4M、media 35M)。重啟後連續 200。臨時 sudo 授權已移除並確認失效。
 
 ## 12. 封測結束資料清理紀錄
 
