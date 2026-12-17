@@ -1210,7 +1210,8 @@ def dashboard(request):
     elif request.user.role == Role.ADMIN:
         class_reviews = list(
             ClassReview.objects.select_related(
-                "session__pairing__semester", "session__pairing__tutor", "session__pairing__tutee", "reviewed_by"
+                "session__pairing__semester", "session__pairing__tutor", "session__pairing__tutee__roster_entry__program",
+                "reviewed_by",
             ).prefetch_related("session__attendances", "session__class_records", "decisions").order_by("-created_at")
         )
         for review in class_reviews:
@@ -1265,31 +1266,57 @@ def dashboard(request):
         # (如 pending_page)而非共用一個,翻某一個區塊的頁不會影響其他區塊。預設只展開
         # PENDING,但如果使用者正在某個區塊翻頁(該區塊的頁碼參數出現在網址上),重新整理
         # 後那個區塊要維持展開,不能讓 <details> 收合回去、翻頁翻到一半又看不到結果。
-        class_review_sections = []
-        for status, label, label_en, is_open in status_definitions:
-            page_param = f"{status.lower()}_page"
-            if status == "DISCUSSION":
-                rows = [review for review in class_reviews if review.is_on_discussion]
-            elif status == ClassReviewStatus.CONTACT_OFFICE:
-                rows = [review for review in class_reviews if review.is_in_contact_block]
-            elif status == ClassReviewStatus.PENDING:
-                rows = [
-                    review for review in class_reviews
-                    if review.status == status and not review.is_on_discussion and not review.is_in_contact_block
-                ]
-            else:
-                rows = [review for review in class_reviews if review.status == status and not review.is_in_contact_block]
-            class_review_sections.append({
-                "status": status,
-                "label": label,
-                "label_en": label_en,
-                "open": is_open or page_param in request.GET,
-                "page_param": page_param,
-                "page": Paginator(rows, 7).get_page(request.GET.get(page_param)),
-                # 2026-10-30:待討論區塊標題也要有紅點,不必展開(或翻頁)才發現有更新。
-                "has_updates": any(getattr(review, "discussion_updated", False) for review in rows),
+        # 依「學生」的合作計畫分成兩個小分頁:馬里蘭、其餘(師大外籍生)。每個分頁各自一組
+        # 七個狀態區塊,分頁參數加上分頁前綴(ntnu_/maryland_),互不影響。
+        def _review_group_key(review):
+            entry = review.session.pairing.tutee.roster_entry
+            program = entry.program if entry else None
+            return "maryland" if program is not None and program.code == "MARYLAND" else "ntnu"
+
+        review_group_definitions = (
+            ("ntnu", "師大外籍生", "NTNU international students"),
+            ("maryland", "馬里蘭", "Maryland"),
+        )
+        class_review_groups = []
+        for group_key, group_label, group_label_en in review_group_definitions:
+            group_reviews = [review for review in class_reviews if _review_group_key(review) == group_key]
+            group_sections = []
+            for status, label, label_en, is_open in status_definitions:
+                page_param = f"{group_key}_{status.lower()}_page"
+                if status == "DISCUSSION":
+                    rows = [review for review in group_reviews if review.is_on_discussion]
+                elif status == ClassReviewStatus.CONTACT_OFFICE:
+                    rows = [review for review in group_reviews if review.is_in_contact_block]
+                elif status == ClassReviewStatus.PENDING:
+                    rows = [
+                        review for review in group_reviews
+                        if review.status == status and not review.is_on_discussion and not review.is_in_contact_block
+                    ]
+                else:
+                    rows = [review for review in group_reviews if review.status == status and not review.is_in_contact_block]
+                group_sections.append({
+                    "status": status,
+                    "label": label,
+                    "label_en": label_en,
+                    "open": is_open or page_param in request.GET,
+                    "page_param": page_param,
+                    "page": Paginator(rows, 7).get_page(request.GET.get(page_param)),
+                    "has_updates": any(getattr(review, "discussion_updated", False) for review in rows),
+                })
+            class_review_groups.append({
+                "key": group_key,
+                "label": group_label,
+                "label_en": group_label_en,
+                "sections": group_sections,
+                "total": len(group_reviews),
+                "pending_count": sum(
+                    1 for review in group_reviews if review.status == ClassReviewStatus.PENDING
+                ),
+                "viewing": any(section["page_param"] in request.GET for section in group_sections),
             })
-        context["class_review_sections"] = class_review_sections
+        active_group = next((group for group in class_review_groups if group["viewing"]), class_review_groups[0])
+        active_group["active"] = True
+        context["class_review_groups"] = class_review_groups
         context["pending_class_reviews"] = [
             review for review in class_reviews if review.status == ClassReviewStatus.PENDING
         ]

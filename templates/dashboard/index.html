@@ -418,8 +418,14 @@
       <section class="dashboard-view" data-dashboard-panel="class-review">
         <div class="view-heading"><span>CLASS REVIEW</span><h2>課程審核 <small>Class review</small></h2></div>
         <p class="form-note bilingual-note">雙方完成簽到、課堂紀錄與互相確認後，仍須經管理員逐筆核准才會計入有效時數，不論是否為補登。<br>Every class needs admin approval on top of mutual confirmation to count as valid hours, whether it was completed on time or as a makeup.</p>
+        <div data-subtab-group>
+          <div class="attendance-subtabs" role="tablist">
+            {% for group in class_review_groups %}<button type="button" class="attendance-subtab{% if group.active %} is-active{% endif %}" data-subtab="{{ group.key }}" role="tab">{{ group.label }} <small>{{ group.label_en }}</small> <em>{{ group.total }}</em>{% if group.pending_count %}<em title="等待管理員核准 / Waiting for admin approval">（待核 {{ group.pending_count }}）</em>{% endif %}</button>{% endfor %}
+          </div>
+          {% for group in class_review_groups %}
+          <div class="attendance-subpanel" data-subpanel="{{ group.key }}"{% if not group.active %} hidden{% endif %}>
         <div class="review-status-sections">
-          {% for section in class_review_sections %}
+          {% for section in group.sections %}
             <details class="panel review-status-group status-group-{{ section.status|lower }}"{% if section.open %} open{% endif %}>
               <summary><span><strong>{{ section.label }}</strong><small>{{ section.label_en }}</small></span>{% if section.has_updates %}<i class="discussion-updated-dot is-header" role="img" aria-label="有課程在移入後被更新 / Some classes were updated" title="有課程在移入待討論後被老師或學生更新 / Some classes were updated after being flagged"></i>{% endif %}<em>{{ section.page.paginator.count }}</em></summary>
               <div class="makeup-review-list">
@@ -453,6 +459,9 @@
               </div>
               {% if section.page.paginator.num_pages > 1 %}<nav class="simple-pagination" data-page-param="{{ section.page_param }}" data-page-current="{{ section.page.number }}" data-page-total="{{ section.page.paginator.num_pages }}" aria-label="{{ section.label }}分頁 / {{ section.label_en }} pages">{% if section.page.has_previous %}<a href="?{{ section.page_param }}={{ section.page.previous_page_number }}#class-review">← 上一頁 / Previous</a>{% endif %}<span>{{ section.page.number }} / {{ section.page.paginator.num_pages }}</span>{% if section.page.has_next %}<a href="?{{ section.page_param }}={{ section.page.next_page_number }}#class-review">下一頁 / Next →</a>{% endif %}</nav>{% endif %}
             </details>
+          {% endfor %}
+        </div>
+          </div>
           {% endfor %}
         </div>
       </section>

@@ -2339,7 +2339,7 @@ class ClassWorkflowTests(TestCase):
 
         sections = {}
         self.client.force_login(admin)
-        sections = {r["status"]: r for r in self.client.get(reverse("accounts:dashboard")).context["class_review_sections"]}
+        sections = {r["status"]: r for r in self.client.get(reverse("accounts:dashboard")).context["class_review_groups"][0]["sections"]}
         self.assertEqual(sections["CONTACT"]["page"].paginator.count, 1)
 
         self.client.post(reverse("tutoring:unlock_class_review", args=[session.pk]))
@@ -2348,20 +2348,20 @@ class ClassWorkflowTests(TestCase):
         self.assertTrue(AuditLog.objects.filter(event_type="CLASS_REVIEW_UNLOCKED").exists())
         self.assertEqual(review.review_note, "已完成諮詢，請依諮詢結果補正課堂紀錄後再次送審。")
         self.assertEqual(review.decisions.first().note, review.review_note)
-        sections = {r["status"]: r for r in self.client.get(reverse("accounts:dashboard")).context["class_review_sections"]}
+        sections = {r["status"]: r for r in self.client.get(reverse("accounts:dashboard")).context["class_review_groups"][0]["sections"]}
         self.assertEqual(sections["CONTACT"]["page"].paginator.count, 1)
         self.assertFalse(sections["CONTACT"]["has_updates"])
         submit_class_record(session_id=session.pk, author=self.tutor, data=self.record_data("解鎖後補交"), now=now)
         review.refresh_from_db()
         self.assertEqual(review.status, ClassReviewStatus.PENDING)
         # 送審後仍留在「聯繫管理員」區塊並顯示紅點,不回到「等待管理員核准」。
-        sections = {r["status"]: r for r in self.client.get(reverse("accounts:dashboard")).context["class_review_sections"]}
+        sections = {r["status"]: r for r in self.client.get(reverse("accounts:dashboard")).context["class_review_groups"][0]["sections"]}
         self.assertEqual(sections["CONTACT"]["page"].paginator.count, 1)
         self.assertTrue(sections["CONTACT"]["has_updates"])
         self.assertEqual(sections["PENDING"]["page"].paginator.count, 0)
         # 管理員做出下一次決定後離開該區塊。
         review_class_session(session_id=session.pk, admin=admin, decision=ClassReviewStatus.REJECTED, note="未通過")
-        sections = {r["status"]: r for r in self.client.get(reverse("accounts:dashboard")).context["class_review_sections"]}
+        sections = {r["status"]: r for r in self.client.get(reverse("accounts:dashboard")).context["class_review_groups"][0]["sections"]}
         self.assertEqual(sections["CONTACT"]["page"].paginator.count, 0)
         review.refresh_from_db()
         self.assertEqual(review.status, ClassReviewStatus.REJECTED)
@@ -3040,6 +3040,31 @@ class ClassWorkflowTests(TestCase):
         self.assertNotIn("使用者要求", content)
         self.assertNotIn("審核意見拿掉，因為都要點進課堂紀錄查看才會審核", content)
 
+    def test_admin_class_review_splits_into_ntnu_and_maryland_groups(self):
+        """課程審核依「學生」的合作計畫分成師大外籍生/馬里蘭兩組,各自有完整七個狀態區塊。"""
+        session = self._confirmed_pending_session()
+        admin = User.objects.create_superuser(username="GROUP-ADMIN", password="Admin-password-2026")
+        self.client.force_login(admin)
+
+        def counts():
+            groups = {g["key"]: g for g in self.client.get(reverse("accounts:dashboard")).context["class_review_groups"]}
+            return {
+                key: {s["status"]: s["page"].paginator.count for s in group["sections"]} for key, group in groups.items()
+            }, groups
+
+        before, groups = counts()
+        self.assertEqual(list(groups), ["ntnu", "maryland"])
+        self.assertEqual(len(groups["maryland"]["sections"]), 7)
+        self.assertEqual(before["ntnu"][ClassReviewStatus.PENDING], 1)
+        self.assertEqual(before["maryland"][ClassReviewStatus.PENDING], 0)
+
+        entry = session.pairing.tutee.roster_entry
+        entry.program = PartnerProgram.objects.get(code="MARYLAND")
+        entry.save(update_fields=["program"])
+        after, _ = counts()
+        self.assertEqual(after["ntnu"][ClassReviewStatus.PENDING], 0)
+        self.assertEqual(after["maryland"][ClassReviewStatus.PENDING], 1)
+
     def test_discussion_flag_moves_pending_class_to_admin_only_section(self):
         """2026-10-21:移到待討論只是 Admin 內部整理,審核狀態仍是 PENDING,老師/學生端不變。"""
         session = self._confirmed_pending_session()
@@ -3057,11 +3082,11 @@ class ClassWorkflowTests(TestCase):
         self.assertTrue(AuditLog.objects.filter(event_type="CLASS_REVIEW_DISCUSSION_FLAGGED").exists())
 
         sections = {
-            row["status"]: row for row in self.client.get(reverse("accounts:dashboard")).context["class_review_sections"]
+            row["status"]: row for row in self.client.get(reverse("accounts:dashboard")).context["class_review_groups"][0]["sections"]
         }
         self.assertEqual(sections["DISCUSSION"]["page"].paginator.count, 1)
         self.assertEqual(sections[ClassReviewStatus.PENDING]["page"].paginator.count, 0)
-        order = [row["status"] for row in self.client.get(reverse("accounts:dashboard")).context["class_review_sections"]]
+        order = [row["status"] for row in self.client.get(reverse("accounts:dashboard")).context["class_review_groups"][0]["sections"]]
         self.assertEqual(order[-3:], [ClassReviewStatus.REVISE, "DISCUSSION", ClassReviewStatus.CONTACT_OFFICE])
 
         # 老師看到的仍是「等待管理員核准」,頁面上完全沒有待討論字樣。
@@ -3098,9 +3123,9 @@ class ClassWorkflowTests(TestCase):
         self.assertContains(response, 'class="discussion-updated-dot"')
         self.assertContains(response, 'class="discussion-updated-dot is-header"')
         self.assertTrue(
-            {row["status"]: row for row in response.context["class_review_sections"]}["DISCUSSION"]["has_updates"]
+            {row["status"]: row for row in response.context["class_review_groups"][0]["sections"]}["DISCUSSION"]["has_updates"]
         )
-        sections = {row["status"]: row for row in response.context["class_review_sections"]}
+        sections = {row["status"]: row for row in response.context["class_review_groups"][0]["sections"]}
         self.assertEqual(sections["DISCUSSION"]["page"].paginator.count, 1)
         self.assertEqual(sections[ClassReviewStatus.PENDING]["page"].paginator.count, 0)
 
@@ -3155,7 +3180,7 @@ class ClassWorkflowTests(TestCase):
         self.assertIn("下一頁 / Next", review1)
         self.assertNotIn("上一頁 / Previous", review1)
 
-        page2 = self.client.get(reverse("accounts:dashboard"), {"pending_page": 2})
+        page2 = self.client.get(reverse("accounts:dashboard"), {"ntnu_pending_page": 2})
         page2_content = page2.content.decode()
         self.assertEqual(page2_content.count("review-detail-link"), 2)
         review2 = self._class_review_panel(page2_content)
@@ -4419,7 +4444,7 @@ class ClassWorkflowTests(TestCase):
         admin = User.objects.create_superuser(username="BACK-LINK-ADMIN", password="Admin-password-2026")
         self.client.force_login(admin)
         detail_url = reverse("tutoring:class_detail", args=[session.pk])
-        back = "/dashboard/?pending_page=2#class-review"
+        back = "/dashboard/?ntnu_pending_page=2#class-review"
 
         with_back = self.client.get(detail_url, {"back": back})
         self.assertContains(with_back, f'class="back-link" href="{back}"')
@@ -4443,7 +4468,7 @@ class ClassWorkflowTests(TestCase):
         session = self._confirmed_pending_session()
         admin = User.objects.create_superuser(username="BACK-REVIEW-ADMIN", password="Admin-password-2026")
         self.client.force_login(admin)
-        back = "/dashboard/?pending_page=2#class-review"
+        back = "/dashboard/?ntnu_pending_page=2#class-review"
         response = self.client.post(
             reverse("tutoring:review_class", args=[session.pk]) + "?" + urlencode({"back": back}),
             {"action": "approve", "note": ""},
@@ -4464,7 +4489,7 @@ class ClassWorkflowTests(TestCase):
         session = self._confirmed_pending_session()
         admin = User.objects.create_superuser(username="BACK-KEEP-ADMIN", password="Admin-password-2026")
         self.client.force_login(admin)
-        back = "/dashboard/?pending_page=2#class-review"
+        back = "/dashboard/?ntnu_pending_page=2#class-review"
         self.client.post(
             reverse("tutoring:review_class", args=[session.pk]), {"action": "revise", "note": "請補充"}
         )
