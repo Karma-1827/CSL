@@ -5166,8 +5166,8 @@ class PartnerProgramCertificateTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         text = PdfReader(BytesIO(response.content)).pages[0].extract_text()
-        self.assertIn("接受華語輔導", text)
-        self.assertIn("受輔導證明", text)
+        self.assertIn("完成華語學習", text)
+        self.assertIn("華語學習證明", text)
 
     def test_ntnu_tutor_same_month_period_is_not_repeated(self):
         from pypdf import PdfReader
@@ -5366,7 +5366,7 @@ class PartnerProgramCertificateTests(TestCase):
         }
         content = build_hours_pdf(data, version="summary", program=self.ntnu_program, language="en")
         text = PdfReader(BytesIO(content)).pages[0].extract_text()
-        self.assertIn("Certificate of Counseling Practicum", text)
+        self.assertIn("Certificate of Mandarin Tutoring Practicum", text)
         self.assertNotIn("實習證明", text)
         self.assertNotIn("民國", text)
 
@@ -5526,6 +5526,36 @@ class PartnerProgramCertificateTests(TestCase):
             text = PdfReader(BytesIO(content)).pages[0].extract_text()
             self.assertIn("陳安然", text)
             self.assertNotIn("/", text)
+
+    def test_department_approved_english_certificate_wording(self):
+        """系主任確認版英文文案:NTNU 老師版用 Mandarin tutor;其他版本用 organized by 與 {hours} 佔位符。"""
+        from pypdf import PdfReader
+
+        def page_text(user, program, hours=3):
+            data = {
+                "user": user, "starts_on": date(2026, 2, 1), "ends_on": date(2026, 7, 31),
+                "sections": [], "total": hours, "generated_at": timezone.now(),
+            }
+            content = build_hours_pdf(data, version="summary", program=program, language="en")
+            return " ".join(PdfReader(BytesIO(content)).pages[0].extract_text().split())
+
+        tutor_text = page_text(self.tutor, self.ntnu_program)
+        self.assertIn("served as a Mandarin tutor for international students", tutor_text)
+        self.assertNotIn("This certifies the above", tutor_text)
+
+        tutee_text = page_text(self.tutee, self.ntnu_program)
+        self.assertIn("NTNU International Student Mandarin Tutoring Program", tutee_text)
+        self.assertIn("organized by the Department of Chinese as a Second Language", tutee_text)
+        self.assertIn("and completed a total of 3 hours of Mandarin learning.", tutee_text)
+        self.assertIn("Certificate of Mandarin Learning", tutee_text)
+
+        md_tutor_text = page_text(self.tutor, self.maryland_program)
+        self.assertIn("Mandarin Language Exchange Program", md_tutor_text)
+        self.assertIn(
+            "provided language exchange service, and provided a total of 3 hours of language exchange services.",
+            md_tutor_text,
+        )
+        self.assertIn("Certificate of Language Exchange Service", md_tutor_text)
 
     def test_missing_english_certificate_text_raises_clear_error(self):
         # The NTNU tutor branch has hardcoded body text and never reads

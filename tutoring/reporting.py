@@ -387,10 +387,10 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
                 f'<font name="{english_font_name}">(Student ID: {escape(user.username)})</font>'
             )
             certificate_paragraph = (
-                f'<font name="{english_font_name}">served as a Chinese tutor for international '
+                f'<font name="{english_font_name}">served as a Mandarin tutor for international '
                 f"students at National Taiwan Normal University during {month_period_markup_en()}, "
                 f'completing a total of <font name="{english_bold_font_name}">{hours_text(data["total"])}</font>'
-                f' teaching hours. This certifies the above.</font>'
+                f' teaching hours.</font>'
             )
         summary_paragraph_style = ParagraphStyle(
             "CertificateSummaryBodyNtnuTutor", fontName=font_name if is_zh else english_font_name,
@@ -417,13 +417,19 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
                 f'{display_name} <font name="{english_font_name}">'
                 f'(Student ID: {escape(user.username)})</font>'
             )
+            # 英文活動描述可含 {hours} 佔位符(系主任確認版:「and completed a total of {hours}
+            # hours of Mandarin learning」),時數會以粗體數字取代;沒有佔位符的舊文案維持
+            # 「活動, completing a total of N hours.」的寫法。
+            hours_markup = f'<font name="{english_bold_font_name}">{hours_text(data["total"])}</font>'
+            if "{hours}" in activity_en:
+                activity_clause = escape(activity_en).replace("{hours}", hours_markup)
+            else:
+                activity_clause = f"{escape(activity_en)}, completing a total of {hours_markup} hours."
             certificate_paragraph = (
                 f'<font name="{english_font_name}">participated in the '
-                f'&#8220;<b>{escape(plan_name_en)}</b>&#8221; of the Department of Chinese as a Second '
+                f'&#8220;<b>{escape(plan_name_en)}</b>&#8221; organized by the Department of Chinese as a Second '
                 f"Language, National Taiwan Normal University, during <b>{period_markup_en()}</b>, "
-                f'{escape(activity_en)}, completing a total of '
-                f'<font name="{english_bold_font_name}">{hours_text(data["total"])}</font> hours. '
-                f"This certificate is issued accordingly.</font>"
+                f"{activity_clause}</font>"
             )
         summary_paragraph_style = ParagraphStyle(
             "CertificateSummaryBody", fontName=font_name if is_zh else english_font_name,
