@@ -1784,6 +1784,30 @@ class ClassWorkflowTests(TestCase):
         )
         self.assertRedirects(response, reverse("accounts:dashboard") + "#class-review")
 
+    def test_tutor_side_only_session_needs_only_tutor_side_and_counts_for_tutor_only(self):
+        """2026-12-23(系主任指示):旗標為真的課程,老師簽到+紀錄齊全即進待審核,核准後只計入老師時數。"""
+        from tutoring.reporting import valid_sessions_for_user
+        class_date = timezone.localdate() - timedelta(days=2)
+        session = ClassSession.objects.create(
+            pairing=self.pairing, class_date=class_date, start_time=time(10),
+            duration=Decimal("1.0"), created_by=self.tutor,
+        )
+        ClassReview.objects.update_or_create(session=session, defaults={"tutor_side_only": True})
+        now = self.aware(class_date + timedelta(days=1), time(9))
+        check_in(session_id=session.pk, participant=self.tutor, reason="補簽", now=now)
+        submit_class_record(session_id=session.pk, author=self.tutor, data=self.record_data("補登"), reason="補登", now=now)
+        session.refresh_from_db()
+        self.assertEqual(session.class_review.status, ClassReviewStatus.PENDING)
+        admin = User.objects.create_superuser(username="TSO-ADMIN", password="Admin-password-2026")
+        review_class_session(session_id=session.pk, admin=admin, decision=ClassReviewStatus.APPROVED, note="系主任同意")
+        session = ClassSession.objects.get(pk=session.pk)
+        self.assertTrue(class_is_valid(session))
+        self.assertTrue(class_is_valid(session, viewer=self.tutor))
+        self.assertFalse(class_is_valid(session, viewer=self.tutee))
+        rng = (class_date - timedelta(days=1), class_date + timedelta(days=1))
+        self.assertEqual(len(valid_sessions_for_user(self.tutor, *rng)), 1)
+        self.assertEqual(len(valid_sessions_for_user(self.tutee, *rng)), 0)
+
     def test_delete_class_review_decision_resets_approved_result_to_pending(self):
         """2026-09-16(使用者要求):比照口語能力審核既有的撤回機制,課程審核也要能撤回
         已核准/未核准的結果,回到 PENDING 讓管理員重新審核。2026-10-02(使用者更正「撤回
@@ -5016,7 +5040,7 @@ class V2FeatureTests(TestCase):
         self.assertTrue(summary.startswith(b"%PDF"))
         self.assertTrue(detailed.startswith(b"%PDF"))
         self.assertEqual(len(PdfReader(BytesIO(summary)).pages), 1)
-        self.assertIn("實習證明", PdfReader(BytesIO(summary)).pages[0].extract_text())
+        self.assertIn("實習證明", "".join(PdfReader(BytesIO(summary)).pages[0].extract_text().split()))
 
 
 class PartnerProgramCertificateTests(TestCase):
@@ -5185,7 +5209,7 @@ class PartnerProgramCertificateTests(TestCase):
         compact_text = extracted.replace(" ", "")
         self.assertIn("民國115年7月", compact_text)
         self.assertNotIn("7月-7月", compact_text)
-        self.assertIn("PP-TUTOR（學號：PP-TUTOR）\n", compact_text)
+        self.assertIn("本系碩士班學生\nPP-TUTOR\n(PP-TUTOR)\n", compact_text)
         self.assertNotIn("學號：PP-TUTOR\n）", compact_text)
 
     def test_tutor_can_download_maryland_certificate_now_that_template_is_shared(self):
@@ -5270,7 +5294,7 @@ class PartnerProgramCertificateTests(TestCase):
         self.assertEqual(response.status_code, 200)
         from pypdf import PdfReader
         text = PdfReader(BytesIO(response.content)).pages[0].extract_text()
-        self.assertIn("總計授課 1 小時", text)
+        self.assertIn("總計授課1小時", text)
 
     def test_hour_adjustment_rejects_non_positive_hours_and_wrong_role(self):
         admin = User.objects.create_superuser(username="ADJ-ADMIN", password="Admin-password-2026")
@@ -5313,7 +5337,7 @@ class PartnerProgramCertificateTests(TestCase):
         self.assertEqual(response.status_code, 200)
         from pypdf import PdfReader
         text = PdfReader(BytesIO(response.content)).pages[0].extract_text()
-        self.assertIn("總計授課 3.5 小時", text)
+        self.assertIn("總計授課3.5小時", text)
 
     def test_tutor_available_programs_includes_adjustment_only_program(self):
         admin = User.objects.create_superuser(username="ADJ-ADMIN3", password="Admin-password-2026")
@@ -5366,7 +5390,8 @@ class PartnerProgramCertificateTests(TestCase):
         }
         content = build_hours_pdf(data, version="summary", program=self.ntnu_program, language="en")
         text = PdfReader(BytesIO(content)).pages[0].extract_text()
-        self.assertIn("Certificate of Mandarin Tutoring Practicum", text)
+        # 標題以單字為單位拉開,抽出的文字每字一行,比對前先正規化空白。
+        self.assertIn("Certificate of Mandarin Tutoring Practicum", " ".join(text.split()))
         self.assertNotIn("實習證明", text)
         self.assertNotIn("民國", text)
 
@@ -5444,8 +5469,10 @@ class PartnerProgramCertificateTests(TestCase):
         for language in ("zh", "en"):
             content = build_hours_pdf(data, version="summary", program=self.ntnu_program, language=language)
             text = PdfReader(BytesIO(content)).pages[0].extract_text()
-            self.assertIn("陳安然", text)
-            self.assertIn("Jamie Chen", text)
+            # 師大老師版中文摘要的姓名行是逐字等距排列,抽出的文字會多出空白,比對前先去掉空白。
+            compact = "".join(text.split())
+            self.assertIn("陳安然", compact)
+            self.assertIn("JamieChen", compact)
 
     def test_all_certificate_variants_put_opening_name_and_body_on_separate_lines(self):
         """Summary/detail and Chinese/English certificates share the same three-part lead:
@@ -5478,8 +5505,15 @@ class PartnerProgramCertificateTests(TestCase):
                 )
                 lines = [line.strip() for line in PdfReader(BytesIO(content)).pages[0].extract_text().splitlines()]
                 opening_index = lines.index(opening)
-                self.assertIn(user.username, lines[opening_index + 1])
                 self.assertNotIn(user.username, lines[opening_index])
+                if user == self.tutor and version == "summary":
+                    # 系辦指定的摘要版斷行:學制 / 姓名 / 學號各自一行,整體置中;姓名行逐字(中文)或
+                    # 逐單字(英文)拉開,抽出的文字會被拆成多行,所以只驗證去掉空白後的順序。
+                    compact = "".join(lines).replace(" ", "")
+                    id_text = f"({user.username})" if language == "zh" else f"(StudentID:{user.username})"
+                    self.assertIn(f"{opening.replace(' ', '')}王小華/AlexWang{id_text}", compact)
+                    continue
+                self.assertIn(user.username, lines[opening_index + 1])
                 self.assertNotIn(user.username, lines[opening_index + 2])
 
     def test_generic_chinese_period_has_no_indent_and_mentions_roc_only_once(self):
@@ -5524,7 +5558,8 @@ class PartnerProgramCertificateTests(TestCase):
         for language in ("zh", "en"):
             content = build_hours_pdf(data, version="summary", program=self.ntnu_program, language=language)
             text = PdfReader(BytesIO(content)).pages[0].extract_text()
-            self.assertIn("陳安然", text)
+            # 師大老師版中文摘要的姓名行逐字拉開,抽出的文字每字一行,比對前先去掉空白。
+            self.assertIn("陳安然", "".join(text.split()))
             self.assertNotIn("/", text)
 
     def test_department_approved_english_certificate_wording(self):

@@ -722,7 +722,7 @@ def class_detail(request, pk):
                 "tutor_record_diffs": tutor_record_diffs,
                 "tutee_record_diffs": tutee_record_diffs,
                 "revise_resubmitted_at": revise_resubmitted_at,
-                "is_valid_class": class_is_valid(session),
+                "is_valid_class": class_is_valid(session, viewer=request.user),
             },
         )
     counterpart = session.pairing.tutee if request.user.pk == session.pairing.tutor_id else session.pairing.tutor
@@ -791,7 +791,7 @@ def class_detail(request, pk):
             # 伺服器端驗證(now < session.ends_at)維持不變、繼續當最終把關。
             "record_window_open": now >= session.ends_at,
             "alert_window_open": session.starts_at <= now <= session.ends_at,
-            "is_valid_class": class_is_valid(session),
+            "is_valid_class": class_is_valid(session, viewer=request.user),
             # 2026-10-01(使用者要求):管理員的審核意見原本只有 Admin 自己看得到
             # (admin_class_detail.html),Tutor/Tutee 完全看不到審核結果或備註。
             "class_review": class_review,

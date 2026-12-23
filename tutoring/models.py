@@ -806,6 +806,10 @@ class ClassReview(models.Model):
     # 2026-11-01(使用者要求):管理員解鎖「聯繫管理員」後,課程仍留在該區塊直到下一次審核決定,
     # 老師補交後在卡片上顯示紅點(比照待討論)。底層 status 照常流轉(REVISE→PENDING)。
     contact_unlocked_at = models.DateTimeField(null=True, blank=True)
+    # 2026-12-23(系主任指示,馬里蘭許同學學伴未完成確認):只認列老師一方的課程。旗標為真時,
+    # 老師簽到+課堂紀錄齊全即進「等待管理員核准」,核准後只計入老師的有效時數;學生端不承認、
+    # 不計時數。只能由 Admin 在 Django Admin 或資料修正時設定,老師/學生畫面沒有入口。
+    tutor_side_only = models.BooleanField("僅認列老師端 / Credit tutor side only", default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

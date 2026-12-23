@@ -1057,7 +1057,7 @@ def dashboard(request):
         ).prefetch_related("attendances", "class_records", "confirmations", "class_alerts", "class_review")
         all_rows = list(class_sessions.order_by("class_date", "start_time"))
         for session in all_rows:
-            session.is_official = class_is_valid(session)
+            session.is_official = class_is_valid(session, viewer=request.user)
             session.my_attendance = next(
                 (row for row in session.attendances.all() if row.participant_id == request.user.pk), None
             )
@@ -1531,7 +1531,7 @@ def admin_tutor_schedule(request, user_id):
     now = timezone.now()
     exception_count = 0
     for session in sessions:
-        session.is_official = class_is_valid(session)
+        session.is_official = class_is_valid(session, viewer=request.user)
         reasons = []
         if session.status != ClassSessionStatus.CANCELLED and session.ends_at < now and not session.is_official:
             if len(session.attendances.all()) < 2:
@@ -1594,7 +1594,7 @@ def admin_user_profile(request, user_id):
         .order_by("class_date", "start_time")
     )
     for session in sessions:
-        session.is_official = class_is_valid(session)
+        session.is_official = class_is_valid(session, viewer=request.user)
     active_sessions = [row for row in sessions if row.status != ClassSessionStatus.CANCELLED]
 
     hour_adjustments = list(

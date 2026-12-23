@@ -62,7 +62,7 @@ def valid_sessions_for_user(user, starts_on, ends_on, program=None):
     ).order_by("class_date", "start_time")
     if program is not None:
         rows = rows.filter(pairing__tutee__roster_entry__program=program)
-    return [row for row in rows if class_is_valid(row)]
+    return [row for row in rows if class_is_valid(row, viewer=user)]
 
 
 def hour_report_data(user, starts_on, ends_on, program=None):
@@ -184,6 +184,24 @@ def _restrict_copy_and_selection(pdf_bytes):
     output = BytesIO()
     writer.write(output)
     return output.getvalue()
+
+
+def _draw_spread_title(pdf_canvas, title, font, baseline_y, page_width, is_zh, size=28, extra_chars=6):
+    """師大老師摘要版標題:28pt,左右各比自然寬度多 3 個字(共 6 個字寬,extra_chars=6),平均分配在各單位之間;
+    英文標題本身很長,只多 2 個字寬。
+    中文以字為單位,英文以單字為單位;超過可用寬度(505pt)時只加到放得下為止。"""
+    units = list(title) if is_zh else title.split()
+    space_width = 0 if is_zh else pdf_canvas.stringWidth(" ", font, size)
+    widths = [pdf_canvas.stringWidth(unit, font, size) for unit in units]
+    gap_count = len(units) - 1
+    natural = sum(widths) + space_width * gap_count
+    extra = max(0, min(extra_chars * size, 505 - natural))
+    spacing = extra / gap_count if gap_count else 0
+    x = (page_width - (natural + spacing * gap_count)) / 2
+    pdf_canvas.setFont(font, size)
+    for index, (unit, width) in enumerate(zip(units, widths)):
+        pdf_canvas.drawString(x, baseline_y, unit)
+        x += width + space_width + spacing
 
 
 def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, language="zh"):
@@ -355,6 +373,8 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
         return mixed_font_markup(user.bilingual_name, bold=True)
 
     certificate_lead = None
+    stacked_summary = is_ntnu_tutor and version == "summary"
+    stacked_lines = []
     if is_ntnu_tutor:
         education_level_labels_zh = {
             EducationLevel.BACHELOR: "大學部",
@@ -368,34 +388,66 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
         }
         if is_zh:
             level_label = education_level_labels_zh.get(roster.education_level, "") if roster else ""
-            certificate_lead = (
-                f"本系{level_label}學生<br/>"
-                f"{display_name_markup()}（學號："
-                f'<font name="{english_bold_font_name}">{escape(user.username)}</font>）'
+            student_id_markup = (
+                f'（學號：<font name="{english_bold_font_name}">{escape(user.username)}</font>）'
             )
-            certificate_paragraph = (
-                f"於{month_period_markup()}，"
-                f"於本校擔任國際生華語輔導老師，總計授課 "
-                f'<font name="{english_bold_font_name}">{hours_text(data["total"])}</font>'
-                f"<b> 小時</b>。特此證明"
-            )
+            hours_markup_zh = f'<font name="{english_bold_font_name}">{hours_text(data["total"])}</font>'
+            if version == "summary":
+                # 摘要版:整體左右置中、上下置中(標題與發證日期之間),依系辦指定的斷行與較大行距:
+                # 學制 / 姓名 / 學號(不加「學號：」)/ 期間 / 單位職稱與時數 / 特此證明。
+                # (文字, 字級, 與上一行的基線間距 pt)。姓名與學號之間 30,姓名上方與學號下方各 50,其餘 40;字級 22(學號 18)。
+                stacked_lines = [
+                    (f"本系{level_label}學生", 22, 0),
+                    (None, 22, 50),  # 姓名行:改用逐字等距繪製(見下方 spread_name)
+                    (f'<font name="{english_bold_font_name}">({escape(user.username)})</font>', 18, 30),
+                    (f"於{month_period_markup()}", 22, 50),
+                    (f"於本校擔任國際生華語輔導老師，總計授課{hours_markup_zh}小時", 22, 40),
+                    ("特此證明", 22, 40),
+                ]
+                certificate_lead = certificate_paragraph = ""
+            else:
+                certificate_lead = (
+                    f"本系{level_label}學生<br/>{display_name_markup()}{student_id_markup}"
+                )
+                certificate_paragraph = (
+                    f"於{month_period_markup()}，"
+                    f"於本校擔任國際生華語輔導老師，總計授課 {hours_markup_zh}"
+                    f"<b> 小時</b>。特此證明"
+                )
         else:
             level_label = education_level_labels_en.get(roster.education_level, "") if roster else ""
-            certificate_lead = (
-                f'<font name="{english_font_name}">This certifies that {level_label} student</font><br/>'
-                f"{display_name_markup()} "
-                f'<font name="{english_font_name}">(Student ID: {escape(user.username)})</font>'
-            )
-            certificate_paragraph = (
-                f'<font name="{english_font_name}">served as a Mandarin tutor for international '
-                f"students at National Taiwan Normal University during {month_period_markup_en()}, "
-                f'completing a total of <font name="{english_bold_font_name}">{hours_text(data["total"])}</font>'
-                f' teaching hours.</font>'
-            )
+            if version == "summary":
+                # 與中文摘要版相同的置中排版:開頭 / 姓名 / 學號 / 敘述三行;間距同中文版,字級比中文版小 2pt
+                # (本文 20、學號 16、標題 24),放不下一行時該行會自動縮小。
+                stacked_lines = [
+                    (f"This certifies that {level_label} student", 20, 0),
+                    (None, 20, 50),
+                    (f"(Student ID: {escape(user.username)})", 16, 30),
+                    ("served as a Mandarin tutor for international students", 20, 50),
+                    (f"at National Taiwan Normal University during {month_period_markup_en()},", 20, 40),
+                    (
+                        f'completing a total of <font name="{english_bold_font_name}">{hours_text(data["total"])}</font>'
+                        f" teaching hours.",
+                        20, 40,
+                    ),
+                ]
+                certificate_lead = certificate_paragraph = ""
+            else:
+                certificate_lead = (
+                    f'<font name="{english_font_name}">This certifies that {level_label} student</font><br/>'
+                    f"{display_name_markup()} "
+                    f'<font name="{english_font_name}">(Student ID: {escape(user.username)})</font>'
+                )
+                certificate_paragraph = (
+                    f'<font name="{english_font_name}">served as a Mandarin tutor for international '
+                    f"students at National Taiwan Normal University during {month_period_markup_en()}, "
+                    f'completing a total of <font name="{english_bold_font_name}">{hours_text(data["total"])}</font>'
+                    f' teaching hours.</font>'
+                )
         summary_paragraph_style = ParagraphStyle(
             "CertificateSummaryBodyNtnuTutor", fontName=font_name if is_zh else english_font_name,
             fontSize=20 if is_zh else 15, leading=43 if is_zh else 26,
-            alignment=TA_JUSTIFY, firstLineIndent=0,
+            alignment=TA_CENTER, firstLineIndent=0,
             textColor=colors.HexColor("#151515"), wordWrap="CJK" if is_zh else None,
         )
     else:
@@ -405,12 +457,20 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
                 f"茲證明<br/>{display_name} 同學（學號："
                 f'<font name="{english_bold_font_name}">{escape(user.username)}</font>）'
             )
-            certificate_paragraph = (
-                f"於<b>{period_markup()}</b>期間，參與國立臺灣師範大學華語文教學系"
-                f"「<b>{plan_name}</b>」，{activity}共計 "
-                f'<font name="{english_bold_font_name}">{hours_text(data["total"])}</font>'
-                f"<b> 小時</b>，特此證明。"
-            )
+            hours_markup_zh = f'<font name="{english_bold_font_name}">{hours_text(data["total"])}</font>'
+            if version == "summary":
+                # 摘要版置中:固定三行斷行,避免置中後最後一行只剩一兩個字。
+                certificate_paragraph = (
+                    f"於<b>{period_markup()}</b>期間，<br/>"
+                    f"參與國立臺灣師範大學華語文教學系「<b>{plan_name}</b>」，<br/>"
+                    f"{activity}共計 {hours_markup_zh}<b> 小時</b>，特此證明。"
+                )
+            else:
+                certificate_paragraph = (
+                    f"於<b>{period_markup()}</b>期間，參與國立臺灣師範大學華語文教學系"
+                    f"「<b>{plan_name}</b>」，{activity}共計 {hours_markup_zh}"
+                    f"<b> 小時</b>，特此證明。"
+                )
         else:
             certificate_lead = (
                 f'<font name="{english_font_name}">This is to certify that</font><br/>'
@@ -434,7 +494,7 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
         summary_paragraph_style = ParagraphStyle(
             "CertificateSummaryBody", fontName=font_name if is_zh else english_font_name,
             fontSize=15 if is_zh else 12.5, leading=34 if is_zh else 24,
-            alignment=TA_JUSTIFY, firstLineIndent=0,
+            alignment=TA_CENTER, firstLineIndent=0,
             textColor=colors.HexColor("#151515"), wordWrap="CJK" if is_zh else None,
         )
     detail_paragraph_style = ParagraphStyle(
@@ -449,7 +509,7 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
         "CertificateSummaryLead", fontName=font_name if is_zh else english_font_name,
         fontSize=(21 if is_ntnu_tutor else 18) if is_zh else (15 if is_ntnu_tutor else 13),
         leading=(34 if is_ntnu_tutor else 29) if is_zh else (20 if is_ntnu_tutor else 18),
-        alignment=0, textColor=colors.HexColor("#151515"), wordWrap="CJK" if is_zh else None,
+        alignment=TA_CENTER, textColor=colors.HexColor("#151515"), wordWrap="CJK" if is_zh else None,
     )
     detail_lead_style = ParagraphStyle(
         "CertificateDetailLead", fontName=font_name if is_zh else english_font_name,
@@ -505,14 +565,21 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
     for page_index, chunk in enumerate(chunks, start=1):
         if is_zh:
             pdf_canvas.setFillColor(colors.HexColor("#151515"))
-            pdf_canvas.setFont(bold_font_name, 22)
-            pdf_canvas.drawCentredString(page_width / 2, 650, title)
+            # 師大老師版摘要:標題 26pt 並略往下移(其餘證明維持 22pt、y=650)。
+            if stacked_summary:
+                _draw_spread_title(pdf_canvas, title, bold_font_name, 626, page_width, is_zh)
+            else:
+                pdf_canvas.setFont(bold_font_name, 22)
+                pdf_canvas.drawCentredString(page_width / 2, 650, title)
         else:
             # A single English title stands alone (no Chinese title above it), so it gets a
             # larger size than the old secondary-line English title did.
             pdf_canvas.setFillColor(colors.HexColor("#151515"))
-            pdf_canvas.setFont(english_bold_font_name, 18)
-            pdf_canvas.drawCentredString(page_width / 2, 650, title)
+            if stacked_summary:
+                _draw_spread_title(pdf_canvas, title, english_bold_font_name, 626, page_width, is_zh, size=24, extra_chars=2)
+            else:
+                pdf_canvas.setFont(english_bold_font_name, 18)
+                pdf_canvas.drawCentredString(page_width / 2, 650, title)
 
         is_summary = version == "summary"
         paragraph_style = summary_paragraph_style if is_summary else detail_paragraph_style
@@ -522,7 +589,76 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
         paragraph_width = 425 if is_summary else 465
         paragraph_x = (page_width - paragraph_width) / 2
         paragraph_top = 600 if is_summary else 620
-        if certificate_lead:
+        if stacked_summary:
+            # 六行各自左右置中;第一行「本系…學生」固定在 y=531(行中心),其餘依間距往下排。
+            line_center = 531
+            for markup, size, gap in stacked_lines:
+                line_center -= gap
+                if markup is None:
+                    # 姓名行:左右各比自然寬度多 3 個字(以該行字級計),多出的寬度平均分配到每個字之間。
+                    if user.name_zh and user.name_en:
+                        name_text = f"{user.name_zh} / {user.name_en}"
+                    else:
+                        name_text = user.bilingual_name
+                    # 以「詞」為單位平均分配:中文每個字一個單位,英文每個單字(及「/」)一個單位,
+                    # 英文單字內部字母不加間距。
+                    tokens = []
+                    for word in name_text.split():
+                        if word == "/":
+                            tokens.append((word, font_name, False))
+                        elif all(ord(char) < 128 for char in word):
+                            tokens.append((word, english_bold_font_name, False))
+                        else:
+                            # 含中文的詞:中文字逐字成為單位,夾雜的英數字母連成一個單位。
+                            buffer = ""
+                            for char in word:
+                                if ord(char) < 128:
+                                    buffer += char
+                                    continue
+                                if buffer:
+                                    tokens.append((buffer, english_bold_font_name, True))
+                                    buffer = ""
+                                tokens.append((char, bold_font_name, True))
+                            if buffer:
+                                tokens.append((buffer, english_bold_font_name, True))
+                    space_width = pdf_canvas.stringWidth(" ", english_bold_font_name, size)
+                    widths = [pdf_canvas.stringWidth(text, font, size) for text, font, _ in tokens]
+                    # 相鄰兩個中文字之間原本沒有空隙;其餘相鄰單位之間原本隔一個空白。
+                    natural_gaps = [
+                        0 if tokens[i][2] and tokens[i + 1][2] and ord(tokens[i][0][0]) >= 128
+                        and ord(tokens[i + 1][0][0]) >= 128 else space_width
+                        for i in range(len(tokens) - 1)
+                    ]
+                    natural = sum(widths) + sum(natural_gaps)
+                    gap_count = len(tokens) - 1
+                    extra = max(0, min(6 * size, 500 - natural))
+                    spacing = extra / gap_count if gap_count else 0
+                    x = (page_width - (natural + spacing * gap_count)) / 2
+                    pdf_canvas.setFillColor(colors.HexColor("#151515"))
+                    for index, (text, font, _) in enumerate(tokens):
+                        pdf_canvas.setFont(font, size)
+                        pdf_canvas.drawString(x, line_center - size * 0.33, text)
+                        x += widths[index]
+                        if index < gap_count:
+                            x += natural_gaps[index] + spacing
+                    continue
+                line_style = ParagraphStyle(
+                    "CertificateStackedLine", fontName=font_name if is_zh else english_font_name,
+                    fontSize=size, leading=size * 1.3,
+                    alignment=TA_CENTER, textColor=colors.HexColor("#151515"), wordWrap="CJK" if is_zh else None,
+                )
+                # 單行放不下時(例如時數位數多的「總計授課…小時」行)逐步縮小字級,確保不換行。
+                while True:
+                    line = Paragraph(markup, line_style)
+                    _, line_height = line.wrap(500, 80)
+                    if line_height <= line_style.leading * 1.01 or line_style.fontSize <= 14:
+                        break
+                    line_style = ParagraphStyle(
+                        "CertificateStackedLine", parent=line_style, fontSize=line_style.fontSize - 0.5,
+                        leading=(line_style.fontSize - 0.5) * 1.3,
+                    )
+                line.drawOn(pdf_canvas, (page_width - 500) / 2, line_center - line_height / 2)
+        elif certificate_lead:
             lead_style = summary_lead_style if is_summary else detail_lead_style
             lead = Paragraph(certificate_lead, lead_style)
             # Generic certificate names may include two names plus a longer partner-program
@@ -534,10 +670,11 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
             lead_y = paragraph_top - lead_height
             lead.drawOn(pdf_canvas, lead_x, lead_y)
             paragraph_top = lead_y - (16 if is_summary else 12)
-        paragraph = Paragraph(certificate_paragraph, paragraph_style)
-        _, paragraph_height = paragraph.wrap(paragraph_width, 180)
-        paragraph_y = paragraph_top - paragraph_height
-        paragraph.drawOn(pdf_canvas, paragraph_x, paragraph_y)
+        if not stacked_summary:
+            paragraph = Paragraph(certificate_paragraph, paragraph_style)
+            _, paragraph_height = paragraph.wrap(paragraph_width, 180)
+            paragraph_y = paragraph_top - paragraph_height
+            paragraph.drawOn(pdf_canvas, paragraph_x, paragraph_y)
 
         if version == "detailed":
             if is_zh:
@@ -602,7 +739,7 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
         )
         date_text = roc_date(generated_date) if is_zh else gregorian_date(generated_date)
         date_font = bold_font_name if is_zh else english_bold_font_name
-        date_font_size = 18 if is_zh else 15
+        date_font_size = 24 if stacked_summary else (18 if is_zh else 15)
         date_character_spacing = 4.2 if is_zh else 2.4
         date_width = pdf_canvas.stringWidth(date_text, date_font, date_font_size)
         date_width += date_character_spacing * max(len(date_text) - 1, 0)
@@ -623,7 +760,8 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
             pdf_canvas.drawImage(
                 ImageReader(stamp_path),
                 page_width - 70 - stamp_width,
-                100,
+                # 摘要版 y=180;明細版表格較長,維持 y=100 避免蓋住時數欄。
+                180 if version == "summary" else 100,
                 width=stamp_width,
                 height=stamp_height,
                 preserveAspectRatio=True,

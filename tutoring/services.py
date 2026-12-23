@@ -1512,9 +1512,16 @@ def _sync_class_review(session):
     runs unconditionally for every session, not only when a makeup attendance/record is
     involved (see the removed has_makeup gate in prior versions of this function)."""
     review, _ = ClassReview.objects.get_or_create(session=session)
-    confirmed = session.confirmations.filter(
-        status=ConfirmationStatus.CONFIRMED, attendance_confirmed=True, record_confirmed=True
-    ).count() == 2
+    if review.tutor_side_only:
+        tutor_id = session.pairing.tutor_id
+        confirmed = (
+            session.attendances.filter(participant_id=tutor_id).exists()
+            and session.class_records.filter(author_id=tutor_id).exists()
+        )
+    else:
+        confirmed = session.confirmations.filter(
+            status=ConfirmationStatus.CONFIRMED, attendance_confirmed=True, record_confirmed=True
+        ).count() == 2
     target = ClassReviewStatus.PENDING if confirmed else ClassReviewStatus.WAITING
     decided_statuses = {
         ClassReviewStatus.APPROVED, ClassReviewStatus.REJECTED, ClassReviewStatus.REVISE, ClassReviewStatus.CONTACT_OFFICE,
@@ -1562,7 +1569,7 @@ def confirm_counterpart(*, session_id, reviewer, status, note=""):
     return confirmation
 
 
-def class_is_valid(session):
+def class_is_valid(session, viewer=None):
     """2026-09-10 (user-requested): every session now requires an approved ClassReview
     to count as valid hours, in addition to mutual confirmation — regardless of whether
     it was completed on time or as a makeup. Previously only makeup sessions needed this
@@ -1570,6 +1577,17 @@ def class_is_valid(session):
     confirmed. See CLAUDE.md 4.6."""
     if session.status != ClassSessionStatus.SCHEDULED:
         return False
+    review = getattr(session, "class_review", None)
+    if review is not None and review.tutor_side_only:
+        # 僅認列老師端:學生(viewer 為該堂學生)不承認、不計時數;其餘情況看老師端是否齊全。
+        if viewer is not None and viewer.pk == session.pairing.tutee_id:
+            return False
+        tutor_id = session.pairing.tutor_id
+        return (
+            any(a.participant_id == tutor_id for a in session.attendances.all())
+            and any(r.author_id == tutor_id for r in session.class_records.all())
+            and review.status == ClassReviewStatus.APPROVED
+        )
     if session.attendances.count() != 2 or session.class_records.count() != 2:
         return False
     if session.confirmations.filter(
