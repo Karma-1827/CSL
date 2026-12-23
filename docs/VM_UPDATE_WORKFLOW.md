@@ -687,6 +687,7 @@ Git 僅同步程式碼、migration、template、static source、部署範本及�
 
 - **2026-12-16(第一百八十一次)**:操作者 Claude Code(依使用者指示)。`92bd3fd` → `e8c6a19`:學期新增 `makeup_extended_until`(只延長簽到與課堂紀錄期限,不開放排課;該學期不限老師補登次數)。migration `tutoring.0049`。686 項測試通過。部署前備份 `/var/backups/mpts/20261216-215709`。重啟後首次請求短暫 502(worker 啟動中),之後連續 200。資料異動:MARYLAND 115學年度第1學期 `makeup_extended_until=2026-12-25`(寫入 `SEMESTER_UPDATED` AuditLog)。臨時 sudo 授權已移除並確認失效。
 - **2026-12-17(第一百八十二次)**:操作者 Claude Code(依使用者指示)。`e8c6a19` → `3f21a65`:Admin「課程審核」依學生計畫分成「師大外籍生」「馬里蘭」兩個小分頁(分頁參數改為 `ntnu_`/`maryland_` 前綴)。無 migration。687 項測試通過(修正新增測試的變數後重跑 `ClassWorkflowTests` 通過)。部署前備份 `/var/backups/mpts/20261217-143715`(db.dump 4.4M、media 35M)。重啟後連續 200。臨時 sudo 授權已移除並確認失效。
+- **2026-12-23(第一百八十三次)**:操作者 Claude Code(依使用者指示)。`15d45b1`→`8b84702`(中間含 `d6a18e9` 時數證明系主任確認文案):①系主任指示馬里蘭某老師 8 堂課的學伴端未完成,新增 `ClassReview.tutor_side_only`(migration `tutoring.0050`),旗標為真時老師簽到+紀錄齊全即進待核准,核准後只計老師時數,學生端與學生證明不計;`class_is_valid(session, viewer=)`。資料:該老師 8 堂課(session 584/688/879/880/962/1021/1095/1096)設旗標並轉 `PENDING`,寫 `CLASS_TUTOR_SIDE_ONLY_SET` AuditLog,資料修正前再備份 `20261223-214038`。②同時上線 `accounts.0035` 證明文案、NTNU 老師摘要版新版面、系戳(摘要 y=180/明細 y=100)。私有字型與系戳 PNG 已先放到 `/opt/mpts/assets/`(不進版控)。689 項測試通過(含修正一項標題抽取測試)。部署前備份 `20261223-214002`。重啟後首頁與登入頁 200。臨時 sudo 依使用者規則維持開啟。
 
 ## 12. 封測結束資料清理紀錄
 
