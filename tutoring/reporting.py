@@ -253,6 +253,9 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
             "此合作計畫尚未設定證明模板，請聯絡系辦。 / This partner program has no certificate template configured."
         )
     is_ntnu_tutor = program.code == "NTNU" and user.role == Role.TUTOR
+    # 師大外籍生計畫(老師與學生)共用同一套版面(置中堆疊的摘要版、拉開字距的標題、字級);
+    # 文字內容仍分別來自各自的設定(老師版為寫死特例)。
+    ntnu_layout = program.code == "NTNU"
     title = title_zh if is_zh else title_en
     # The NTNU-tutor branch below has its own hardcoded body text (a specific fixed-format
     # sentence required by the department) and never reads plan_name/activity, so only its
@@ -373,7 +376,7 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
         return mixed_font_markup(user.bilingual_name, bold=True)
 
     certificate_lead = None
-    stacked_summary = is_ntnu_tutor and version == "summary"
+    stacked_summary = ntnu_layout and version == "summary"
     stacked_lines = []
     if is_ntnu_tutor:
         education_level_labels_zh = {
@@ -394,12 +397,12 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
             hours_markup_zh = f'<font name="{english_bold_font_name}">{hours_text(data["total"])}</font>'
             if version == "summary":
                 # 摘要版:整體左右置中、上下置中(標題與發證日期之間),依系辦指定的斷行與較大行距:
-                # 學制 / 姓名 / 學號(不加「學號：」)/ 期間 / 單位職稱與時數 / 特此證明。
+                # 學制 / 姓名 / 學號(學號：…)/ 期間 / 單位職稱與時數 / 特此證明。
                 # (文字, 字級, 與上一行的基線間距 pt)。姓名與學號之間 30,姓名上方與學號下方各 50,其餘 40;字級 22(學號 18)。
                 stacked_lines = [
                     (f"本系{level_label}學生", 22, 0),
                     (None, 22, 50),  # 姓名行:改用逐字等距繪製(見下方 spread_name)
-                    (f'<font name="{english_bold_font_name}">({escape(user.username)})</font>', 18, 30),
+                    (f'(學號：<font name="{english_bold_font_name}">{escape(user.username)}</font>)', 18, 30),
                     (f"於{month_period_markup()}", 22, 50),
                     (f"於本校擔任國際生華語輔導老師，總計授課{hours_markup_zh}小時", 22, 40),
                     ("特此證明", 22, 40),
@@ -420,23 +423,23 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
                 # 與中文摘要版相同的置中排版:開頭 / 姓名 / 學號 / 敘述三行;間距同中文版,字級比中文版小 2pt
                 # (本文 20、學號 16、標題 24),放不下一行時該行會自動縮小。
                 stacked_lines = [
-                    (f"This certifies that {level_label} student", 20, 0),
+                    (f"This certifies that {level_label} student", 18, 0),
                     (None, 20, 50),
                     (f"(Student ID: {escape(user.username)})", 16, 30),
-                    ("served as a Mandarin tutor for international students", 20, 50),
-                    (f"at National Taiwan Normal University during {month_period_markup_en()},", 20, 40),
+                    ("served as a Mandarin tutor for international students", 18, 50),
+                    (f"at National Taiwan Normal University during {month_period_markup_en()},", 18, 40),
                     (
                         f'completing a total of <font name="{english_bold_font_name}">{hours_text(data["total"])}</font>'
                         f" teaching hours.",
-                        20, 40,
+                        18, 40,
                     ),
                 ]
                 certificate_lead = certificate_paragraph = ""
             else:
                 certificate_lead = (
                     f'<font name="{english_font_name}">This certifies that {level_label} student</font><br/>'
-                    f"{display_name_markup()} "
-                    f'<font name="{english_font_name}">(Student ID: {escape(user.username)})</font>'
+                    f'<font size="17">{display_name_markup()} '
+                    f'<font name="{english_font_name}">(Student ID: {escape(user.username)})</font></font>'
                 )
                 certificate_paragraph = (
                     f'<font name="{english_font_name}">served as a Mandarin tutor for international '
@@ -458,7 +461,19 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
                 f'<font name="{english_bold_font_name}">{escape(user.username)}</font>）'
             )
             hours_markup_zh = f'<font name="{english_bold_font_name}">{hours_text(data["total"])}</font>'
-            if version == "summary":
+            if stacked_summary:
+                # 師大外籍生學生版摘要:比照老師版的置中堆疊排版。
+                stacked_lines = [
+                    ("茲證明", 22, 0),
+                    (None, 22, 50),
+                    (f'(學號：<font name="{english_bold_font_name}">{escape(user.username)}</font>)', 18, 30),
+                    (f"於{period_markup()}期間，", 22, 50),
+                    ("參與國立臺灣師範大學華語文教學系", 22, 40),
+                    (f"「{plan_name}」，{activity}共計{hours_markup_zh}小時", 22, 40),
+                    ("特此證明", 22, 40),
+                ]
+                certificate_lead = certificate_paragraph = ""
+            elif version == "summary":
                 # 摘要版置中:固定三行斷行,避免置中後最後一行只剩一兩個字。
                 certificate_paragraph = (
                     f"於<b>{period_markup()}</b>期間，<br/>"
@@ -477,6 +492,12 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
                 f'{display_name} <font name="{english_font_name}">'
                 f'(Student ID: {escape(user.username)})</font>'
             )
+            if ntnu_layout:
+                certificate_lead = (
+                    f'<font name="{english_font_name}">This is to certify that</font><br/>'
+                    f'<font size="17">{display_name} <font name="{english_font_name}">'
+                    f'(Student ID: {escape(user.username)})</font></font>'
+                )
             # 英文活動描述可含 {hours} 佔位符(系主任確認版:「and completed a total of {hours}
             # hours of Mandarin learning」),時數會以粗體數字取代;沒有佔位符的舊文案維持
             # 「活動, completing a total of N hours.」的寫法。
@@ -491,6 +512,17 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
                 f"Language, National Taiwan Normal University, during <b>{period_markup_en()}</b>, "
                 f"{activity_clause}</font>"
             )
+            if stacked_summary:
+                stacked_lines = [
+                    ("This is to certify that", 18, 0),
+                    (None, 20, 50),
+                    (f"(Student ID: {escape(user.username)})", 16, 30),
+                    (f"participated in the &#8220;{escape(plan_name_en)}&#8221;", 18, 50),
+                    ("organized by the Department of Chinese as a Second Language,", 18, 40),
+                    (f"National Taiwan Normal University, during {period_markup_en()},", 18, 40),
+                    (activity_clause, 18, 40),
+                ]
+                certificate_lead = certificate_paragraph = ""
         summary_paragraph_style = ParagraphStyle(
             "CertificateSummaryBody", fontName=font_name if is_zh else english_font_name,
             fontSize=15 if is_zh else 12.5, leading=34 if is_zh else 24,
@@ -499,8 +531,8 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
         )
     detail_paragraph_style = ParagraphStyle(
         "CertificateDetailBody", fontName=font_name if is_zh else english_font_name,
-        fontSize=(15.5 if is_ntnu_tutor else 14) if is_zh else 12,
-        leading=(34 if is_ntnu_tutor else 31) if is_zh else 22,
+        fontSize=(15.5 if is_ntnu_tutor else 14) if is_zh else (12.5 if ntnu_layout else 12),
+        leading=(34 if is_ntnu_tutor else 28) if is_zh else (34 if is_ntnu_tutor else 22),
         alignment=TA_JUSTIFY, firstLineIndent=0,
         textColor=colors.HexColor("#151515"),
         wordWrap="CJK" if is_zh else None,
@@ -513,7 +545,8 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
     )
     detail_lead_style = ParagraphStyle(
         "CertificateDetailLead", fontName=font_name if is_zh else english_font_name,
-        fontSize=17 if is_zh else 13, leading=29 if is_zh else 18,
+        fontSize=17 if is_zh else (15 if ntnu_layout else 13),
+        leading=29 if is_zh else (29 if ntnu_layout else 18),
         alignment=0, textColor=colors.HexColor("#151515"), wordWrap="CJK" if is_zh else None,
     )
     small_style = ParagraphStyle(
@@ -568,6 +601,9 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
             # 師大老師版摘要:標題 26pt 並略往下移(其餘證明維持 22pt、y=650)。
             if stacked_summary:
                 _draw_spread_title(pdf_canvas, title, bold_font_name, 626, page_width, is_zh)
+            elif ntnu_layout:
+                # 明細版:高度維持 y=650,字級與字距比照摘要版。
+                _draw_spread_title(pdf_canvas, title, bold_font_name, 650, page_width, is_zh)
             else:
                 pdf_canvas.setFont(bold_font_name, 22)
                 pdf_canvas.drawCentredString(page_width / 2, 650, title)
@@ -576,7 +612,9 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
             # larger size than the old secondary-line English title did.
             pdf_canvas.setFillColor(colors.HexColor("#151515"))
             if stacked_summary:
-                _draw_spread_title(pdf_canvas, title, english_bold_font_name, 626, page_width, is_zh, size=24, extra_chars=2)
+                _draw_spread_title(pdf_canvas, title, english_bold_font_name, 626, page_width, is_zh, size=22, extra_chars=2)
+            elif ntnu_layout:
+                _draw_spread_title(pdf_canvas, title, english_bold_font_name, 650, page_width, is_zh, size=22, extra_chars=2)
             else:
                 pdf_canvas.setFont(english_bold_font_name, 18)
                 pdf_canvas.drawCentredString(page_width / 2, 650, title)
@@ -739,7 +777,7 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
         )
         date_text = roc_date(generated_date) if is_zh else gregorian_date(generated_date)
         date_font = bold_font_name if is_zh else english_bold_font_name
-        date_font_size = 24 if stacked_summary else (18 if is_zh else 15)
+        date_font_size = (24 if is_zh else 22) if stacked_summary else (18 if is_zh else (13 if ntnu_layout else 15))
         date_character_spacing = 4.2 if is_zh else 2.4
         date_width = pdf_canvas.stringWidth(date_text, date_font, date_font_size)
         date_width += date_character_spacing * max(len(date_text) - 1, 0)

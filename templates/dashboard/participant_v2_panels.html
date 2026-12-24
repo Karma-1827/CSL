@@ -225,6 +225,7 @@
             <label>{{ hours_download_form.language.label }}{{ hours_download_form.language }}</label>
           </div>
         </section>
+        {% if hours_download_form.version %}
         <section class="certificate-option-card certificate-version-card">
           <div class="certificate-option-heading"><span>2</span><div><strong>選擇證明版本</strong><small>Certificate version</small></div></div>
           <div class="certificate-version-options">{% for radio in hours_download_form.version %}<label>{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>{% endfor %}</div>
@@ -237,6 +238,7 @@
           </div>
           <div class="certificate-detail-fields" data-certificate-detail-fields hidden><strong>詳細版顯示欄位 <small>Detailed fields</small></strong><p>欄位將依「日期、學生國籍、學生程度、時數」的固定順序呈現。</p><div>{% for checkbox in hours_download_form.detail_fields %}<label>{{ checkbox.tag }}<span class="certificate-field-label">{% if checkbox.data.value == "date" %}<strong>日期</strong><small>Date</small>{% elif checkbox.data.value == "nationality" %}<strong>學生國籍</strong><small>Student nationality</small>{% elif checkbox.data.value == "level" %}<strong>學生程度</strong><small>Student level</small>{% elif checkbox.data.value == "hours" %}<strong>時數</strong><small>Hours</small>{% endif %}</span></label>{% endfor %}</div></div>
         </section>
+        {% endif %}
         <div class="certificate-submit-row">
           <button class="button button-secondary schedule-submit download-hours-button" type="submit" name="intent" value="preview" formtarget="_blank"><strong>預覽</strong><small>Preview</small></button>
           <button class="button button-primary schedule-submit download-hours-button" type="submit" name="intent" value="download"><strong>下載時數紀錄</strong><small>Download PDF</small></button>

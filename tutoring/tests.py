@@ -5190,8 +5190,32 @@ class PartnerProgramCertificateTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         text = PdfReader(BytesIO(response.content)).pages[0].extract_text()
-        self.assertIn("完成華語學習", text)
-        self.assertIn("華語學習證明", text)
+        compact = "".join(text.split())
+        self.assertIn("完成華語學習", compact)
+        self.assertIn("華語學習證明", compact)
+
+    def test_tutee_certificate_is_summary_only_even_if_detailed_is_posted(self):
+        """2026-12-24(使用者要求):學生不用詳細版,表單不提供版本選項,伺服器也忽略送來的 detailed。"""
+        from pypdf import PdfReader
+
+        form = HoursDownloadForm(user=self.tutee)
+        self.assertNotIn("version", form.fields)
+        self.assertNotIn("detail_fields", form.fields)
+        self.client.force_login(self.tutee)
+        today = timezone.localdate()
+        response = self.client.post(
+            reverse("tutoring:download_hours"),
+            {
+                "mode": "range", "starts_on": today - timedelta(days=10), "ends_on": today,
+                "version": "detailed", "detail_fields": ["date", "hours"], "language": "zh",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        compact = "".join(PdfReader(BytesIO(response.content)).pages[0].extract_text().split())
+        self.assertNotIn("輔導時數明細", compact)
+        self.assertIn("特此證明", compact)
+        dashboard = self.client.get(reverse("accounts:dashboard"))
+        self.assertNotContains(dashboard, "選擇證明版本")
 
     def test_ntnu_tutor_same_month_period_is_not_repeated(self):
         from pypdf import PdfReader
@@ -5209,7 +5233,7 @@ class PartnerProgramCertificateTests(TestCase):
         compact_text = extracted.replace(" ", "")
         self.assertIn("民國115年7月", compact_text)
         self.assertNotIn("7月-7月", compact_text)
-        self.assertIn("本系碩士班學生\nPP-TUTOR\n(PP-TUTOR)\n", compact_text)
+        self.assertIn("本系碩士班學生\nPP-TUTOR\n(學號：PP-TUTOR)\n", compact_text)
         self.assertNotIn("學號：PP-TUTOR\n）", compact_text)
 
     def test_tutor_can_download_maryland_certificate_now_that_template_is_shared(self):
@@ -5506,12 +5530,13 @@ class PartnerProgramCertificateTests(TestCase):
                 lines = [line.strip() for line in PdfReader(BytesIO(content)).pages[0].extract_text().splitlines()]
                 opening_index = lines.index(opening)
                 self.assertNotIn(user.username, lines[opening_index])
-                if user == self.tutor and version == "summary":
+                if version == "summary":
                     # 系辦指定的摘要版斷行:學制 / 姓名 / 學號各自一行,整體置中;姓名行逐字(中文)或
                     # 逐單字(英文)拉開,抽出的文字會被拆成多行,所以只驗證去掉空白後的順序。
                     compact = "".join(lines).replace(" ", "")
-                    id_text = f"({user.username})" if language == "zh" else f"(StudentID:{user.username})"
-                    self.assertIn(f"{opening.replace(' ', '')}王小華/AlexWang{id_text}", compact)
+                    id_text = f"(學號：{user.username})" if language == "zh" else f"(StudentID:{user.username})"
+                    name_text = "王小華/AlexWang" if user == self.tutor else "林安娜/AnnaLin"
+                    self.assertIn(f"{opening.replace(' ', '')}{name_text}{id_text}", compact)
                     continue
                 self.assertIn(user.username, lines[opening_index + 1])
                 self.assertNotIn(user.username, lines[opening_index + 2])

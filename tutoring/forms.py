@@ -437,9 +437,17 @@ class HoursDownloadForm(forms.Form):
             self.fields["program"].required = True
         else:
             del self.fields["program"]
+        # 學生一律只用摘要版(2026-12-24 使用者要求):不提供版本與欄位選項,伺服器端也忽略送來的值。
+        self.summary_only = bool(user and user.role == Role.TUTEE)
+        if self.summary_only:
+            del self.fields["version"]
+            del self.fields["detail_fields"]
 
     def clean(self):
         cleaned = super().clean()
+        if self.summary_only:
+            cleaned["version"] = "summary"
+            cleaned["detail_fields"] = []
         mode = cleaned.get("mode")
         if mode == "semester":
             semester = cleaned.get("semester")
