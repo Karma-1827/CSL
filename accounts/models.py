@@ -823,3 +823,64 @@ class TuteeTag(models.Model):
 
     def __str__(self):
         return f"{self.tutee_id}: {self.text}"
+
+
+class NameCorrectionSetting(models.Model):
+    """姓名更正的開放時間(2026-12-26,使用者要求由管理員設定)。只有一筆(pk=1);沒有設定或
+    不在起訖之間就視為未開放。"""
+
+    opens_at = models.DateTimeField("開放時間 / Opens at", null=True, blank=True)
+    closes_at = models.DateTimeField("截止時間 / Closes at", null=True, blank=True)
+    updated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "姓名更正開放設定 / Name correction window"
+        verbose_name_plural = verbose_name
+
+    @classmethod
+    def current(cls):
+        return cls.objects.first()
+
+    def is_open(self, now=None):
+        now = now or timezone.now()
+        if not self.opens_at or not self.closes_at:
+            return False
+        return self.opens_at <= now <= self.closes_at
+
+    def __str__(self):
+        return f"{self.opens_at} ~ {self.closes_at}"
+
+
+class NameCorrectionRequest(models.Model):
+    """老師在系統內提交的「姓名更正申請」紀錄(紙本表單仍要簽名送系辦,這裡只留系統紀錄)。
+    原姓名是送出當下從帳號資料抓的快照,不採信使用者自填。"""
+
+    user = models.ForeignKey(User, on_delete=models.PROTECT, related_name="name_correction_requests")
+    student_id = models.CharField(max_length=32)
+    contact_email = models.EmailField("聯絡電子郵件 / Contact email", blank=True)
+    correct_zh = models.BooleanField(default=False)
+    original_name_zh = models.CharField(max_length=100, blank=True)
+    corrected_name_zh = models.CharField(max_length=100, blank=True)
+    correct_en = models.BooleanField(default=False)
+    original_name_en = models.CharField(max_length=100, blank=True)
+    corrected_name_en = models.CharField(max_length=100, blank=True)
+    doc_passport = models.BooleanField("護照", default=False)
+    doc_health_card = models.BooleanField("健保卡", default=False)
+    doc_residence_permit = models.BooleanField("居留證", default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        verbose_name = "姓名更正申請 / Name correction request"
+        verbose_name_plural = verbose_name
+
+    @property
+    def document_labels(self):
+        pairs = (
+            (self.doc_passport, "護照"), (self.doc_health_card, "健保卡"), (self.doc_residence_permit, "居留證"),
+        )
+        return [label for flag, label in pairs if flag]
+
+    def __str__(self):
+        return f"{self.student_id} @ {self.created_at:%Y-%m-%d}"

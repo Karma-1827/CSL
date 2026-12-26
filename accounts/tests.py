@@ -63,6 +63,8 @@ from .models import (
     DepartmentOralExamPassListType,
     EducationLevel,
     IdentityCategory,
+    NameCorrectionRequest,
+    NameCorrectionSetting,
     OralExamAnnouncement,
     OralExamRegistration,
     OralExamRegistrationReviewStatus,
@@ -4941,3 +4943,121 @@ class PublicFooterContactTests(TestCase):
             english_at = html.rindex("NTNU Department of Chinese as a Second Language")
             self.assertLess(copyright_at, email_at)
             self.assertLess(email_at, english_at)
+
+
+class NameCorrectionTests(TestCase):
+    """2026-12-26(使用者要求):老師端「姓名更正」申請卡片、管理員設定開放時間與列出申請。"""
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser(username="NC-ADMIN", password="Admin-password-2026")
+        roster = RosterEntry.objects.create(
+            student_id="NC-TUTOR", name_zh="舊中文名", name_en="Old Name", role=Role.TUTOR,
+            education_level=EducationLevel.MASTER, identity_category=IdentityCategory.LOCAL,
+        )
+        self.tutor = User.objects.create_user(
+            username="NC-TUTOR", password="Tutor-password-2026", role=Role.TUTOR, roster_entry=roster,
+            name_zh="舊中文名", name_en="Old Name",
+        )
+        tutee_roster = RosterEntry.objects.create(
+            student_id="NC-TUTEE", name_zh="學生", role=Role.TUTEE, education_level=EducationLevel.NOT_APPLICABLE,
+            identity_category=IdentityCategory.INTERNATIONAL, program=PartnerProgram.objects.get(code="NTNU"),
+        )
+        self.tutee = User.objects.create_user(
+            username="NC-TUTEE", password="Tutee-password-2026", role=Role.TUTEE, roster_entry=tutee_roster,
+        )
+        self.url = reverse("accounts:name_correction_submit")
+
+    def open_window(self):
+        now = timezone.now()
+        NameCorrectionSetting.objects.all().delete()
+        return NameCorrectionSetting.objects.create(opens_at=now - timedelta(hours=1), closes_at=now + timedelta(days=3))
+
+    def payload(self, **overrides):
+        data = {
+            "correct_zh": "on", "corrected_name_zh": "新中文名", "doc_passport": "on", "contact_email": "a@example.com",
+        }
+        data.update(overrides)
+        return data
+
+    def test_submit_rejected_when_window_closed_or_missing(self):
+        self.client.force_login(self.tutor)
+        self.client.post(self.url, self.payload())
+        self.assertEqual(NameCorrectionRequest.objects.count(), 0)
+        now = timezone.now()
+        NameCorrectionSetting.objects.create(opens_at=now + timedelta(days=1), closes_at=now + timedelta(days=2))
+        self.client.post(self.url, self.payload())
+        self.assertEqual(NameCorrectionRequest.objects.count(), 0)
+
+    def test_submit_records_server_side_name_snapshot_and_audit_log(self):
+        self.open_window()
+        self.client.force_login(self.tutor)
+        response = self.client.post(
+            self.url, self.payload(correct_en="on", corrected_name_en="New Name", original_name_zh="偽造"),
+        )
+        self.assertRedirects(response, reverse("accounts:dashboard") + "#name-correction")
+        item = NameCorrectionRequest.objects.get()
+        self.assertEqual((item.student_id, item.original_name_zh, item.original_name_en), ("NC-TUTOR", "舊中文名", "Old Name"))
+        self.assertEqual((item.corrected_name_zh, item.corrected_name_en), ("新中文名", "New Name"))
+        self.assertTrue(item.doc_passport and not item.doc_health_card)
+        self.assertTrue(AuditLog.objects.filter(event_type="NAME_CORRECTION_SUBMITTED", actor=self.tutor).exists())
+
+    def test_submit_validation(self):
+        self.open_window()
+        self.client.force_login(self.tutor)
+        cases = (
+            {"correct_zh": "", "corrected_name_zh": ""},          # 沒選更正項目
+            {"corrected_name_zh": ""},                            # 缺更正後姓名
+            {"corrected_name_zh": "舊中文名"},                    # 與目前相同
+            {"doc_passport": ""},                                 # 沒勾證件
+        )
+        for overrides in cases:
+            data = self.payload(**overrides)
+            data = {key: value for key, value in data.items() if value != ""}
+            self.client.post(self.url, data)
+        self.assertEqual(NameCorrectionRequest.objects.count(), 0)
+
+    def test_tutee_cannot_submit(self):
+        self.open_window()
+        self.client.force_login(self.tutee)
+        self.client.post(self.url, self.payload())
+        self.assertEqual(NameCorrectionRequest.objects.count(), 0)
+
+    def test_admin_saves_window_and_non_admin_cannot(self):
+        url = reverse("accounts:name_correction_save_setting")
+        self.client.force_login(self.tutor)
+        self.client.post(url, {"opens_at": "2026-12-28T09:00", "closes_at": "2027-01-07T17:00"})
+        self.assertFalse(NameCorrectionSetting.objects.exists())
+        self.client.force_login(self.admin)
+        self.client.post(url, {"opens_at": "2027-01-07T17:00", "closes_at": "2026-12-28T09:00"})
+        self.assertFalse(NameCorrectionSetting.objects.exists())
+        self.client.post(url, {"opens_at": "2026-12-28T09:00", "closes_at": "2027-01-07T17:00"})
+        setting = NameCorrectionSetting.objects.get()
+        self.assertEqual(timezone.localtime(setting.closes_at).strftime("%Y-%m-%d %H:%M"), "2027-01-07 17:00")
+        self.assertEqual(setting.updated_by, self.admin)
+        self.assertTrue(AuditLog.objects.filter(event_type="NAME_CORRECTION_WINDOW_SET").exists())
+
+    def test_dashboard_panels_and_sidebar_order(self):
+        self.open_window()
+        self.client.force_login(self.tutor)
+        html = self.client.get(reverse("accounts:dashboard")).content.decode()
+        self.assertIn('data-dashboard-panel="name-correction"', html)
+        self.assertIn("確認提交", html)
+        self.assertIn("清空", html)
+        self.assertLess(html.index('data-dashboard-target="name-correction"'), html.index('data-dashboard-target="incident-reports"'))
+        self.client.force_login(self.tutee)
+        self.assertNotIn('data-dashboard-panel="name-correction"', self.client.get(reverse("accounts:dashboard")).content.decode())
+        NameCorrectionRequest.objects.create(
+            user=self.tutor, student_id="NC-TUTOR", correct_zh=True, original_name_zh="舊中文名",
+            corrected_name_zh="新中文名", doc_passport=True,
+        )
+        self.client.force_login(self.admin)
+        admin_html = self.client.get(reverse("accounts:dashboard")).content.decode()
+        self.assertIn('data-dashboard-panel="name-correction"', admin_html)
+        self.assertIn("新中文名", admin_html)
+        self.assertLess(admin_html.index('data-dashboard-target="roster-import"'), admin_html.index('data-dashboard-target="name-correction"'))
+
+    def test_closed_window_shows_not_open_message_to_tutor(self):
+        self.client.force_login(self.tutor)
+        html = self.client.get(reverse("accounts:dashboard")).content.decode()
+        self.assertIn("姓名更正目前未開放申請", html)
+        self.assertNotIn("確認提交", html)

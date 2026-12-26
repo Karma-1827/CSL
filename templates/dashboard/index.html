@@ -32,6 +32,7 @@
             <a class="sidebar-link" href="#semesters" data-dashboard-target="semesters"><span aria-hidden="true">▣</span><b>學期設定<small>Semesters</small></b></a>
             <a class="sidebar-link" href="#class-documents" data-dashboard-target="class-documents"><span aria-hidden="true">▤</span><b>上課文件<small>Class documents</small></b></a>
             <a class="sidebar-link" href="#roster-import" data-dashboard-target="roster-import"><span aria-hidden="true">⇧</span><b>名冊匯入<small>Roster import</small></b></a>
+            <a class="sidebar-link" href="#name-correction" data-dashboard-target="name-correction"><span aria-hidden="true">✎</span><b>姓名更正<small>Name correction</small></b>{% if name_correction_total %}<em>{{ name_correction_total }}</em>{% endif %}</a>
             <a class="sidebar-link" href="#export" data-dashboard-target="export"><span aria-hidden="true">⇩</span><b>資料匯出<small>Data export</small></b></a>
             <a class="sidebar-link" href="#activity" data-dashboard-target="activity"><span aria-hidden="true">◷</span><b>系統紀錄<small>Activity</small></b></a>
           {% elif request.user.role == 'TUTOR' %}
@@ -45,6 +46,7 @@
             <a class="sidebar-link" href="#pairing-release-history" data-dashboard-target="pairing-release-history" data-mark-read-url="{% url 'accounts:mark_dashboard_section_read' 'RELEASE_RESULTS' %}"><span aria-hidden="true">⌁</span><b>解除配對結果<small>Release results</small></b>{% if release_results_unread_count %}<em>{{ release_results_unread_count }}</em>{% endif %}</a>
             <a class="sidebar-link" href="#hours" data-dashboard-target="hours" data-mark-read-url="{% url 'accounts:mark_dashboard_section_read' 'HOURS' %}"><span aria-hidden="true">◷</span><b>輔導時數<small>Hours</small></b>{% if hours_unread_count %}<em>{{ hours_unread_count }}</em>{% endif %}</a>
             <a class="sidebar-link" href="#messages" data-dashboard-target="messages"><span aria-hidden="true">✉</span><b>私訊<small>Messages</small></b>{% if unread_message_total %}<em>{{ unread_message_total }}</em>{% endif %}</a>
+            <a class="sidebar-link" href="#name-correction" data-dashboard-target="name-correction"><span aria-hidden="true">✎</span><b>姓名更正<small>Name correction</small></b></a>
             <a class="sidebar-link" href="#incident-reports" data-dashboard-target="incident-reports" data-mark-read-url="{% url 'accounts:mark_dashboard_section_read' 'INCIDENT_REPORTS' %}"><span aria-hidden="true">⚑</span><b>異常回報<small>Incident reports</small></b>{% if incident_reports_unread_count %}<em>{{ incident_reports_unread_count }}</em>{% endif %}</a>
           {% else %}
             <a class="sidebar-link" href="#announcements" data-dashboard-target="announcements" data-mark-read-url="{% url 'accounts:mark_announcements_read' %}"><span aria-hidden="true">★</span><b>公告欄<small>Announcements</small></b>{% if unread_announcement_count %}<em>{{ unread_announcement_count }}</em>{% endif %}</a>
@@ -657,7 +659,7 @@
   </main>
   <footer class="app-footer">© 2026 NTNU CSL · 華語實習暨輔導系統 / Mandarin Practicum and Tutoring System</footer>
 </div>
-<script src="{% static 'js/dashboard.js' %}?v=20261119-attendance" defer></script>
+<script src="{% static 'js/dashboard.js' %}?v=20261226-name-correction" defer></script>
 <script src="{% static 'js/profile-options.js' %}" defer></script>
 <script src="{% static 'js/confirm-submit.js' %}?v=20260809-1" defer></script>
 <script src="{% static 'js/file-size-check.js' %}?v=20260906-1" defer></script>

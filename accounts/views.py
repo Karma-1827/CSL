@@ -95,6 +95,8 @@ from .forms import (
     AnnouncementForm,
     BilingualAuthenticationForm,
     BilingualSetPasswordForm,
+    NameCorrectionRequestForm,
+    NameCorrectionSettingForm,
     OralExamAnnouncementForm,
     OralExamPassListImportForm,
     OralExamRegistrationForm,
@@ -116,6 +118,8 @@ from .models import (
     DashboardReadState,
     DashboardSection,
     DepartmentOralExamPass,
+    NameCorrectionRequest,
+    NameCorrectionSetting,
     OralExamAnnouncement,
     TUTEE_TAG_MAX_LENGTH,
     TUTEE_TAG_MAX_PER_TUTEE,
@@ -769,6 +773,12 @@ def dashboard(request):
                 "export_roster_rows": export_roster_rows,
                 "export_semesters": overview_semesters,
                 "roster_import_form": RosterImportForm(),
+                "name_correction_setting": NameCorrectionSetting.current(),
+                "name_correction_setting_form": NameCorrectionSettingForm(instance=NameCorrectionSetting.current()),
+                "name_correction_page": Paginator(
+                    NameCorrectionRequest.objects.select_related("user").order_by("-created_at", "-pk"), 20
+                ).get_page(request.GET.get("name_correction_page")),
+                "name_correction_total": NameCorrectionRequest.objects.count(),
                 "quick_import_programs": PartnerProgram.objects.filter(is_active=True).order_by("name_zh"),
                 "class_document_programs": class_document_programs,
                 "class_document_rows": class_document_rows,
@@ -1188,6 +1198,10 @@ def dashboard(request):
                     pairing for pairing in conversation_pairings if pairing.status == PairingStatus.ENDED
                 ],
                 "unread_message_total": sum(pairing.unread_count for pairing in conversation_pairings),
+                "name_correction_setting": NameCorrectionSetting.current(),
+                "name_correction_open": bool(NameCorrectionSetting.current() and NameCorrectionSetting.current().is_open()),
+                "name_correction_form": NameCorrectionRequestForm(user=request.user),
+                "own_name_correction_requests": NameCorrectionRequest.objects.filter(user=request.user),
                 "incident_report_form": StandaloneIncidentReportForm(),
                 "own_incident_reports": IncidentReport.objects.filter(reporter=request.user).prefetch_related("replies").order_by("-created_at"),
                 "release_notices": release_notices,
@@ -2870,3 +2884,61 @@ def set_recovered_password(request):
         messages.success(request, "密碼已更新，請重新登入。 / Password updated. Please sign in again.")
         return redirect("accounts:login")
     return render(request, "accounts/set_password.html", {"form": form})
+
+
+@role_required(Role.TUTOR)
+@require_POST
+def name_correction_submit(request):
+    """老師提交姓名更正申請(2026-12-26):只在管理員設定的開放時間內可送出;原姓名取伺服器上的帳號資料。"""
+    target = reverse("accounts:dashboard") + "#name-correction"
+    setting = NameCorrectionSetting.current()
+    if not setting or not setting.is_open():
+        messages.error(request, "姓名更正目前未開放申請。 / Name correction is not open right now.")
+        return redirect(target)
+    form = NameCorrectionRequestForm(request.POST, user=request.user)
+    if not form.is_valid():
+        for errors in form.errors.values():
+            for error in errors:
+                messages.error(request, error)
+        return redirect(target)
+    correction = form.save(commit=False)
+    correction.user = request.user
+    correction.student_id = request.user.username
+    correction.original_name_zh = request.user.name_zh or ""
+    correction.original_name_en = request.user.name_en or ""
+    correction.save()
+    AuditLog.record(
+        actor=request.user, target_user=request.user,
+        event_type="NAME_CORRECTION_SUBMITTED",
+        description="提交姓名更正申請 / Name correction request submitted",
+        metadata={"request_id": correction.pk, "zh": correction.correct_zh, "en": correction.correct_en},
+    )
+    messages.success(
+        request,
+        "已提交姓名更正申請。請依系辦規定印出紙本申請表、親筆簽名並附證件影本送交系辦，紙本送達後才算完成申請。 / "
+        "Name correction request submitted. Please also hand in the signed paper form with copies of your documents; "
+        "the application is complete only once the paper copy reaches the department office.",
+    )
+    return redirect(target)
+
+
+@role_required(Role.ADMIN)
+@require_POST
+def name_correction_save_setting(request):
+    target = reverse("accounts:dashboard") + "#name-correction"
+    form = NameCorrectionSettingForm(request.POST, instance=NameCorrectionSetting.current())
+    if not form.is_valid():
+        for errors in form.errors.values():
+            for error in errors:
+                messages.error(request, error)
+        return redirect(target)
+    setting = form.save(commit=False)
+    setting.updated_by = request.user
+    setting.save()
+    AuditLog.record(
+        actor=request.user, event_type="NAME_CORRECTION_WINDOW_SET",
+        description="設定姓名更正申請開放時間 / Name correction application period set",
+        metadata={"opens_at": setting.opens_at.isoformat(), "closes_at": setting.closes_at.isoformat()},
+    )
+    messages.success(request, "姓名更正的申請開放時間已儲存。 / Name correction application period saved.")
+    return redirect(target)

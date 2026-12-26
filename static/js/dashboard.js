@@ -269,6 +269,34 @@
     };
     versionRadios.forEach((radio) => radio.addEventListener("change", updateCertificateVersion));
     updateCertificateVersion();
+    // 馬里蘭老師版明細不列「學生程度」:選到馬里蘭時隱藏並取消勾選該欄位(伺服器端另會忽略)。
+    const programSelect = form.querySelector('select[name="program"]');
+    const levelCheckbox = form.querySelector('input[name="detail_fields"][value="level"]');
+    const updateLevelField = () => {
+      if (!programSelect || !levelCheckbox) return;
+      const code = programSelect.selectedOptions[0]?.dataset.programCode;
+      const hide = code === "MARYLAND";
+      if (hide) levelCheckbox.checked = false;
+      const holder = levelCheckbox.closest("label");
+      if (holder) holder.hidden = hide;
+    };
+    programSelect?.addEventListener("change", updateLevelField);
+    updateLevelField();
+  });
+
+  // 姓名更正:沒勾的項目,更正後姓名欄位停用並變淡;按「清空」(reset)後同步還原狀態。
+  document.querySelectorAll("[data-name-correction-form]").forEach((form) => {
+    const rows = Array.from(form.querySelectorAll("[data-name-correction-row]"));
+    const sync = () => rows.forEach((row) => {
+      const toggle = row.querySelector('input[type="checkbox"]');
+      const field = row.querySelector('input[type="text"]');
+      const on = Boolean(toggle?.checked);
+      row.classList.toggle("is-off", !on);
+      if (field) field.disabled = !on;
+    });
+    rows.forEach((row) => row.querySelector('input[type="checkbox"]')?.addEventListener("change", sync));
+    form.addEventListener("reset", () => window.setTimeout(sync, 0));
+    sync();
   });
 
   document.querySelectorAll("[data-searchable-user-select]").forEach((select) => {

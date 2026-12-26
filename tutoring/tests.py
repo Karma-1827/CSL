@@ -5236,6 +5236,31 @@ class PartnerProgramCertificateTests(TestCase):
         self.assertIn("本系碩士班學生\nPP-TUTOR\n(學號：PP-TUTOR)\n", compact_text)
         self.assertNotIn("學號：PP-TUTOR\n）", compact_text)
 
+    def test_maryland_tutor_detailed_table_has_exchange_label_and_no_level_column(self):
+        """2026-12-24(使用者要求):馬里蘭老師詳細版標題為「語言交換時數明細」,且不列「學生程度」。"""
+        from pypdf import PdfReader
+
+        data = {
+            "user": self.tutor, "starts_on": date(2026, 2, 1), "ends_on": date(2026, 7, 31),
+            "sections": [], "total": 0, "generated_at": timezone.now(),
+        }
+        content = build_hours_pdf(
+            data, version="detailed", detail_fields=("date", "nationality", "level", "hours"),
+            program=self.maryland_program, language="zh",
+        )
+        text = "".join(PdfReader(BytesIO(content)).pages[0].extract_text().split())
+        self.assertIn("語言交換時數明細", text)
+        self.assertNotIn("輔導時數明細", text)
+        self.assertNotIn("學生程度", text)
+        self.assertIn("學生國籍", text)
+        ntnu = build_hours_pdf(
+            data, version="detailed", detail_fields=("date", "nationality", "level", "hours"),
+            program=self.ntnu_program, language="zh",
+        )
+        ntnu_text = "".join(PdfReader(BytesIO(ntnu)).pages[0].extract_text().split())
+        self.assertIn("輔導時數明細", ntnu_text)
+        self.assertIn("學生程度", ntnu_text)
+
     def test_tutor_can_download_maryland_certificate_now_that_template_is_shared(self):
         from pypdf import PdfReader
 
@@ -5262,7 +5287,7 @@ class PartnerProgramCertificateTests(TestCase):
             },
         )
         self.assertEqual(response.status_code, 200)
-        text = PdfReader(BytesIO(response.content)).pages[0].extract_text()
+        text = "".join(PdfReader(BytesIO(response.content)).pages[0].extract_text().split())
         self.assertIn("語言交換服務證明", text)
 
     def _make_verified_session(self, pairing, other_party, class_date):
@@ -5612,7 +5637,7 @@ class PartnerProgramCertificateTests(TestCase):
         md_tutor_text = page_text(self.tutor, self.maryland_program)
         self.assertIn("Mandarin Language Exchange Program", md_tutor_text)
         self.assertIn(
-            "provided language exchange service, and provided a total of 3 hours of language exchange services.",
+            "provided a total of 3 hours of language exchange service.",
             md_tutor_text,
         )
         self.assertIn("Certificate of Language Exchange Service", md_tutor_text)

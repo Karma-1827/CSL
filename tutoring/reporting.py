@@ -253,9 +253,9 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
             "此合作計畫尚未設定證明模板，請聯絡系辦。 / This partner program has no certificate template configured."
         )
     is_ntnu_tutor = program.code == "NTNU" and user.role == Role.TUTOR
-    # 師大外籍生計畫(老師與學生)共用同一套版面(置中堆疊的摘要版、拉開字距的標題、字級);
+    # 師大外籍生與馬里蘭計畫(老師與學生)共用同一套版面(置中堆疊的摘要版、拉開字距的標題、字級);
     # 文字內容仍分別來自各自的設定(老師版為寫死特例)。
-    ntnu_layout = program.code == "NTNU"
+    ntnu_layout = program.code in {"NTNU", "MARYLAND"}
     title = title_zh if is_zh else title_en
     # The NTNU-tutor branch below has its own hardcoded body text (a specific fixed-format
     # sentence required by the department) and never reads plan_name/activity, so only its
@@ -456,15 +456,25 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
     else:
         display_name = display_name_markup()
         if is_zh:
+            # 馬里蘭老師版:開頭「茲證明」改為「本系{學制}學生」(與師大老師版一致),姓名後不加「同學」。
+            if user.role == Role.TUTOR:
+                level_label_zh = {
+                    EducationLevel.BACHELOR: "大學部", EducationLevel.MASTER: "碩士班", EducationLevel.DOCTORAL: "博士班",
+                }.get(roster.education_level, "") if roster else ""
+                opening_zh = f"本系{level_label_zh}學生"
+                name_suffix_zh = ""
+            else:
+                opening_zh = "茲證明"
+                name_suffix_zh = " 同學"
             certificate_lead = (
-                f"茲證明<br/>{display_name} 同學（學號："
+                f"{opening_zh}<br/>{display_name}{name_suffix_zh}（學號："
                 f'<font name="{english_bold_font_name}">{escape(user.username)}</font>）'
             )
             hours_markup_zh = f'<font name="{english_bold_font_name}">{hours_text(data["total"])}</font>'
             if stacked_summary:
                 # 師大外籍生學生版摘要:比照老師版的置中堆疊排版。
                 stacked_lines = [
-                    ("茲證明", 22, 0),
+                    (opening_zh, 22, 0),
                     (None, 22, 50),
                     (f'(學號：<font name="{english_bold_font_name}">{escape(user.username)}</font>)', 18, 30),
                     (f"於{period_markup()}期間，", 22, 50),
@@ -513,15 +523,25 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
                 f"{activity_clause}</font>"
             )
             if stacked_summary:
+                # 每行都要放得下單行 18pt(不縮字):期間用「月份–月份 年」較短的寫法,過長的活動句在第一個逗號處拆成兩行。
+                activity_lines = [activity_clause]
+                plain_clause = re.sub(r"<[^>]+>", "", activity_clause)
+                if len(plain_clause) > 60 and ", " in activity_clause:
+                    first, rest = activity_clause.split(", ", 1)
+                    activity_lines = [f"{first},", rest]
+                plan_lines = (
+                    [(f"participated in the &#8220;{escape(plan_name_en)}&#8221;", 18, 40)]
+                    if len(plan_name_en) <= 36
+                    else [("participated in the", 18, 40), (f"&#8220;{escape(plan_name_en)}&#8221;", 18, 32)]
+                )
                 stacked_lines = [
                     ("This is to certify that", 18, 0),
                     (None, 20, 50),
                     (f"(Student ID: {escape(user.username)})", 16, 30),
-                    (f"participated in the &#8220;{escape(plan_name_en)}&#8221;", 18, 50),
-                    ("organized by the Department of Chinese as a Second Language,", 18, 40),
-                    (f"National Taiwan Normal University, during {period_markup_en()},", 18, 40),
-                    (activity_clause, 18, 40),
-                ]
+                ] + plan_lines + [
+                    ("organized by the Department of Chinese as a Second Language,", 18, 32),
+                    (f"National Taiwan Normal University, during {month_period_markup_en()},", 18, 32),
+                ] + [(line, 18, 32) for line in activity_lines]
                 certificate_lead = certificate_paragraph = ""
         summary_paragraph_style = ParagraphStyle(
             "CertificateSummaryBody", fontName=font_name if is_zh else english_font_name,
@@ -531,8 +551,8 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
         )
     detail_paragraph_style = ParagraphStyle(
         "CertificateDetailBody", fontName=font_name if is_zh else english_font_name,
-        fontSize=(15.5 if is_ntnu_tutor else 14) if is_zh else (12.5 if ntnu_layout else 12),
-        leading=(34 if is_ntnu_tutor else 28) if is_zh else (34 if is_ntnu_tutor else 22),
+        fontSize=(15.5 if is_ntnu_tutor else 14) if is_zh else (12.5 if is_ntnu_tutor else 11.5),
+        leading=(34 if is_ntnu_tutor else 28) if is_zh else (34 if is_ntnu_tutor else 19),
         alignment=TA_JUSTIFY, firstLineIndent=0,
         textColor=colors.HexColor("#151515"),
         wordWrap="CJK" if is_zh else None,
@@ -554,7 +574,12 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
         alignment=TA_CENTER, textColor=colors.HexColor("#221D19"),
     )
 
-    ordered_fields = [key for key in ("date", "nationality", "level", "hours") if key in detail_fields]
+    # 馬里蘭老師版明細不列「學生程度」(語言交換沒有程度分級);其餘計畫照使用者勾選。
+    is_maryland_tutor = program.code == "MARYLAND" and user.role == Role.TUTOR
+    ordered_fields = [
+        key for key in ("date", "nationality", "level", "hours")
+        if key in detail_fields and not (key == "level" and is_maryland_tutor)
+    ]
     if is_zh:
         field_config = {
             "date": (f"日期<br/><font name='{english_font_name}' size='8'>Date</font>", 1.2),
@@ -716,7 +741,8 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
 
         if version == "detailed":
             if is_zh:
-                label = "輔導時數明細" if page_index == 1 else "輔導時數明細（續）"
+                detail_name = "語言交換時數明細" if is_maryland_tutor else "輔導時數明細"
+                label = detail_name if page_index == 1 else f"{detail_name}（續）"
             else:
                 label = "Hours Detail" if page_index == 1 else "Hours Detail (continued)"
             pdf_canvas.setFillColor(colors.HexColor("#392E26"))
@@ -793,7 +819,8 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
 
         stamp_path = settings.BASE_DIR / "assets/certificates/CSL stamp.png"
         if stamp_path.exists():
-            stamp_width = 110
+            # 師大老師摘要版系戳放大(右緣與底緣位置不變);其餘證明維持 110。
+            stamp_width = 130 if (is_ntnu_tutor and version == "summary") else 110
             stamp_height = stamp_width * 344 / 398
             pdf_canvas.drawImage(
                 ImageReader(stamp_path),

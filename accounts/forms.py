@@ -21,6 +21,8 @@ from tutoring.models import (
 
 from .models import (
     Announcement,
+    NameCorrectionRequest,
+    NameCorrectionSetting,
     DepartmentOralExamPassListType,
     EducationLevel,
     IdentityCategory,
@@ -1106,3 +1108,78 @@ class OralExamRegistrationForm(forms.ModelForm):
         if len(set(slots)) != 3:
             raise ValidationError("請選擇三個不同的時段。 / Please choose three distinct time slots.")
         return cleaned_data
+
+
+class NameCorrectionRequestForm(forms.ModelForm):
+    """老師提交姓名更正申請。原姓名一律由伺服器從帳號資料抓,表單只收更正後的姓名。"""
+
+    class Meta:
+        model = NameCorrectionRequest
+        fields = (
+            "contact_email", "correct_zh", "corrected_name_zh", "correct_en", "corrected_name_en",
+            "doc_passport", "doc_health_card", "doc_residence_permit",
+        )
+        widgets = {
+            "corrected_name_zh": forms.TextInput(attrs={"maxlength": 100, "autocomplete": "off"}),
+            "corrected_name_en": forms.TextInput(attrs={"maxlength": 100, "autocomplete": "off"}),
+            "contact_email": forms.EmailInput(attrs={"maxlength": 254}),
+        }
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+
+    def _clean_name(self, field):
+        value = " ".join((self.cleaned_data.get(field) or "").split())
+        if any(ord(char) < 32 for char in value):
+            raise ValidationError("姓名含有不允許的字元。 / The name contains invalid characters.")
+        return value
+
+    def clean_corrected_name_zh(self):
+        return self._clean_name("corrected_name_zh")
+
+    def clean_corrected_name_en(self):
+        return self._clean_name("corrected_name_en")
+
+    def clean(self):
+        cleaned = super().clean()
+        if not cleaned.get("correct_zh") and not cleaned.get("correct_en"):
+            raise ValidationError("請至少選擇一個更正項目。 / Select at least one item to correct.")
+        for flag, field, current, label in (
+            ("correct_zh", "corrected_name_zh", getattr(self.user, "name_zh", ""), "中文姓名 / Chinese name"),
+            ("correct_en", "corrected_name_en", getattr(self.user, "name_en", ""), "英文姓名 / English name"),
+        ):
+            if cleaned.get(flag):
+                value = cleaned.get(field, "")
+                if not value:
+                    self.add_error(field, f"請填寫更正後的{label}。 / Enter the corrected {label}.")
+                elif value == (current or ""):
+                    self.add_error(field, f"更正後的{label}與目前登錄相同。 / The corrected {label} is the same as the current one.")
+            else:
+                cleaned[field] = ""
+        if not (cleaned.get("doc_passport") or cleaned.get("doc_health_card") or cleaned.get("doc_residence_permit")):
+            raise ValidationError("請至少勾選一種紙本檢附證件。 / Select at least one document you will attach.")
+        return cleaned
+
+
+class NameCorrectionSettingForm(forms.ModelForm):
+    class Meta:
+        model = NameCorrectionSetting
+        fields = ("opens_at", "closes_at")
+        widgets = {
+            "opens_at": forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+            "closes_at": forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.required = True
+            field.input_formats = ["%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M"]
+
+    def clean(self):
+        cleaned = super().clean()
+        opens, closes = cleaned.get("opens_at"), cleaned.get("closes_at")
+        if opens and closes and closes <= opens:
+            raise ValidationError("截止時間必須晚於開放時間。 / The closing time must be after the opening time.")
+        return cleaned

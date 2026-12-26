@@ -270,6 +270,76 @@
   </section>
 </section>
 
+{% if request.user.role == 'TUTOR' %}
+<section class="dashboard-view" data-dashboard-panel="name-correction">
+  <div class="view-heading"><span>NAME CORRECTION</span><h2>姓名更正 <small>Name correction</small></h2><p>系統登錄的中文或英文姓名有誤時，可在管理員開放的期間內提交更正申請；仍須印出紙本申請表、親筆簽名並附證件影本送交系辦，紙本送達後才算完成。<br>If your Chinese or English name is registered incorrectly, submit a correction request while the window is open. You must still hand in the signed paper form with copies of your documents; the application is complete only once the paper copy reaches the department office.</p></div>
+  <section class="panel name-correction-card">
+    <div class="panel-heading"><div><span class="eyebrow">APPLICATION</span><h2>填寫申請資料 <small>Application details</small></h2></div></div>
+    {% if name_correction_setting and name_correction_setting.opens_at %}<p class="name-correction-window">開放時間：{{ name_correction_setting.opens_at|date:"Y-m-d H:i" }} ～ {{ name_correction_setting.closes_at|date:"Y-m-d H:i" }}<br><small>Open: {{ name_correction_setting.opens_at|date:"Y-m-d H:i" }} – {{ name_correction_setting.closes_at|date:"Y-m-d H:i" }}</small></p>{% endif %}
+    {% if name_correction_open %}
+      <form class="name-correction-form" action="{% url 'accounts:name_correction_submit' %}" method="post" data-name-correction-form>{% csrf_token %}
+        <section class="name-correction-step">
+          <div class="name-correction-step-heading"><span>1</span><div><strong>基本資料</strong><small>Basic information</small></div></div>
+          <div class="name-correction-basic">
+            <div class="name-correction-id"><small>學號 Student ID</small><strong>{{ request.user.username }}</strong></div>
+            <label class="name-correction-email"><span>聯絡電子郵件（選填） <small>Contact email (optional)</small></span>{{ name_correction_form.contact_email }}</label>
+          </div>
+        </section>
+        <section class="name-correction-step">
+          <div class="name-correction-step-heading"><span>2</span><div><strong>更正項目</strong><small>Items to correct（至少選一項 / choose at least one）</small></div></div>
+          <div class="name-correction-rows">
+            <div class="name-correction-row is-off" data-name-correction-row>
+              <label class="name-correction-chip">{{ name_correction_form.correct_zh }}<span><strong>中文姓名</strong><small>Chinese name</small></span></label>
+              <div class="name-correction-compare">
+                <div class="name-correction-current"><small>系統原登錄 / In system</small><strong>{{ request.user.name_zh|default:"—" }}</strong></div>
+                <span class="name-correction-arrow" aria-hidden="true">→</span>
+                <label class="name-correction-new"><small>更正後姓名 / Corrected name</small>{{ name_correction_form.corrected_name_zh }}</label>
+              </div>
+            </div>
+            <div class="name-correction-row is-off" data-name-correction-row>
+              <label class="name-correction-chip">{{ name_correction_form.correct_en }}<span><strong>英文姓名</strong><small>English name</small></span></label>
+              <div class="name-correction-compare">
+                <div class="name-correction-current"><small>系統原登錄 / In system</small><strong>{{ request.user.name_en|default:"—" }}</strong></div>
+                <span class="name-correction-arrow" aria-hidden="true">→</span>
+                <label class="name-correction-new"><small>更正後姓名 / Corrected name</small>{{ name_correction_form.corrected_name_en }}</label>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section class="name-correction-step">
+          <div class="name-correction-step-heading"><span>3</span><div><strong>紙本檢附證件</strong><small>Documents attached on paper（至少選一項 / choose at least one）</small></div></div>
+          <div class="name-correction-chips">
+            <label class="name-correction-chip">{{ name_correction_form.doc_passport }}<span><strong>護照</strong><small>Passport</small></span></label>
+            <label class="name-correction-chip">{{ name_correction_form.doc_health_card }}<span><strong>健保卡</strong><small>NHI card</small></span></label>
+            <label class="name-correction-chip">{{ name_correction_form.doc_residence_permit }}<span><strong>居留證</strong><small>Residence permit</small></span></label>
+          </div>
+          <p class="name-correction-note">請勿在此上傳證件；證件影本請隨簽名後的紙本申請表交給系辦。<br><small>Do not upload documents here; hand in copies with the signed paper form.</small></p>
+        </section>
+        <div class="name-correction-actions">
+          <button class="button button-primary" type="submit">確認提交 <small>Submit</small></button>
+          <button class="button button-secondary" type="reset">清空 <small>Clear</small></button>
+        </div>
+      </form>
+    {% else %}
+      <div class="empty-state">姓名更正目前未開放申請，開放時間由管理員設定。<br>Name correction is not open right now; the window is set by the administrators.</div>
+    {% endif %}
+  </section>
+  <section class="panel">
+    <div class="panel-heading"><div><span class="eyebrow">HISTORY</span><h2>我送出的申請 <small>My submitted requests</small></h2></div></div>
+    {% if own_name_correction_requests %}
+      <div class="table-wrap"><table>
+        <thead><tr><th>提交時間 <small>Submitted</small></th><th>更正內容 <small>Correction</small></th><th>檢附證件 <small>Documents</small></th></tr></thead>
+        <tbody>{% for item in own_name_correction_requests %}
+          <tr><td>{{ item.created_at|date:"Y-m-d H:i" }}</td>
+          <td class="name-correction-change-cell">{% if item.correct_zh %}<span class="name-correction-change">中文：{{ item.original_name_zh|default:"—" }} → <strong>{{ item.corrected_name_zh }}</strong></span>{% endif %}{% if item.correct_en %}<span class="name-correction-change">English: {{ item.original_name_en|default:"—" }} → <strong>{{ item.corrected_name_en }}</strong></span>{% endif %}</td>
+          <td>{{ item.document_labels|join:"、" }}</td></tr>
+        {% endfor %}</tbody>
+      </table></div>
+    {% else %}<div class="empty-state">目前沒有提交過姓名更正申請。 / You haven't submitted any name correction requests.</div>{% endif %}
+  </section>
+</section>
+{% endif %}
+
 <section class="dashboard-view" data-dashboard-panel="incident-reports">
   <div class="view-heading"><span>INCIDENT REPORTS</span><h2>異常回報 <small>Incident reports</small></h2><p>可送出事後分類回報，不需指定特定課程或對象；跟某一堂課有關的問題請改用該堂課的課堂通報。只有管理員能標記處理完成。<br>File an after-the-fact report — no need to tie it to a specific class or person; for an issue about a particular class, use that class's own class alert instead. Only administrators can mark these logged.</p></div>
   <section class="panel">

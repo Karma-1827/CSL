@@ -382,6 +382,17 @@ class PairingMessageForm(forms.ModelForm):
         }
 
 
+class ProgramCodeSelect(forms.Select):
+    """每個選項帶上 data-program-code,讓前端依計畫隱藏不適用的明細欄位(馬里蘭不列學生程度)。"""
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex=subindex, attrs=attrs)
+        instance = getattr(value, "instance", None)
+        if instance is not None:
+            option["attrs"]["data-program-code"] = instance.code
+        return option
+
+
 class HoursDownloadForm(forms.Form):
     MODE_CHOICES = (("semester", "選擇學期 / Semester"), ("range", "自訂日期 / Date range"))
     VERSION_CHOICES = (("summary", "摘要版 / Summary"), ("detailed", "詳細版 / Detailed"))
@@ -425,6 +436,7 @@ class HoursDownloadForm(forms.Form):
         label="實習計劃 / Practicum program",
         queryset=None,
         required=False,
+        widget=ProgramCodeSelect,
         error_messages={"required": "請選擇實習計劃。 / Select a practicum program."},
     )
 

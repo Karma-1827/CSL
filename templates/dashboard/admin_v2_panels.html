@@ -223,6 +223,36 @@
   </details>
 </section>
 
+<section class="dashboard-view" data-dashboard-panel="name-correction">
+  <div class="view-heading"><span>NAME CORRECTION</span><h2>姓名更正 <small>Name correction</small></h2><p>設定老師可提交姓名更正申請的時間，並查看老師送出的申請資料。收到紙本與證件後，請依證件到 Django Admin 修改使用者與名冊的姓名。<br>Set when tutors may submit name correction requests and review what they submitted. Once the signed paper form and documents arrive, correct the user and roster names in Django Admin.</p></div>
+  <section class="panel">
+    <div class="panel-heading"><div><span class="eyebrow">PERIOD</span><h2>申請開放時間 <small>Application period</small></h2></div>
+      <span class="status-badge {% if name_correction_setting and name_correction_setting.is_open %}status-approved{% else %}status-rejected{% endif %}">{% if name_correction_setting and name_correction_setting.is_open %}開放中 / Open{% else %}未開放 / Closed{% endif %}</span></div>
+    <form class="schedule-form semester-form" action="{% url 'accounts:name_correction_save_setting' %}" method="post">{% csrf_token %}
+      <label>{{ name_correction_setting_form.opens_at.label }}{{ name_correction_setting_form.opens_at }}</label>
+      <label>{{ name_correction_setting_form.closes_at.label }}{{ name_correction_setting_form.closes_at }}</label>
+      <button class="button button-primary" type="submit">儲存 <small>Save</small></button>
+    </form>
+    {% if not name_correction_setting %}<p class="name-correction-window">尚未設定開放時間，老師端目前顯示「未開放」。<br><small>No window is set yet; tutors currently see "not open".</small></p>{% endif %}
+  </section>
+  <section class="panel">
+    <div class="panel-heading"><div><span class="eyebrow">SUBMISSIONS</span><h2>老師送出的申請 <small>Submitted requests</small></h2></div><span class="result-count">{{ name_correction_page.paginator.count }} 筆 / entries</span></div>
+    {% if name_correction_page.paginator.count %}
+      <div class="table-wrap"><table>
+        <thead><tr><th>提交時間 <small>Submitted</small></th><th>學號 <small>ID</small></th><th>更正內容 <small>Correction</small></th><th>聯絡 Email <small>Contact</small></th><th>檢附證件 <small>Documents</small></th></tr></thead>
+        <tbody>{% for item in name_correction_page %}
+          <tr><td>{{ item.created_at|date:"Y-m-d H:i" }}</td>
+          <td><a href="{% url 'accounts:admin_user_profile' item.user_id %}">{{ item.student_id }}</a></td>
+          <td class="name-correction-change-cell">{% if item.correct_zh %}<span class="name-correction-change">中文：{{ item.original_name_zh|default:"—" }} → <strong>{{ item.corrected_name_zh }}</strong></span>{% endif %}{% if item.correct_en %}<span class="name-correction-change">English: {{ item.original_name_en|default:"—" }} → <strong>{{ item.corrected_name_en }}</strong></span>{% endif %}</td>
+          <td>{{ item.contact_email|default:"—" }}</td>
+          <td>{{ item.document_labels|join:"、" }}</td></tr>
+        {% endfor %}</tbody>
+      </table></div>
+      {% if name_correction_page.paginator.num_pages > 1 %}<nav class="simple-pagination" data-page-param="name_correction_page" data-page-current="{{ name_correction_page.number }}" data-page-total="{{ name_correction_page.paginator.num_pages }}" aria-label="姓名更正申請分頁 / Name correction pages">{% if name_correction_page.has_previous %}<a href="?name_correction_page={{ name_correction_page.previous_page_number }}#name-correction">← 上一頁 / Previous</a>{% endif %}<span>{{ name_correction_page.number }} / {{ name_correction_page.paginator.num_pages }}</span>{% if name_correction_page.has_next %}<a href="?name_correction_page={{ name_correction_page.next_page_number }}#name-correction">下一頁 / Next →</a>{% endif %}</nav>{% endif %}
+    {% else %}<div class="empty-state">目前沒有老師送出姓名更正申請。 / No name correction requests yet.</div>{% endif %}
+  </section>
+</section>
+
 <section class="dashboard-view" data-dashboard-panel="class-documents">
   <div class="view-heading"><span>CLASS DOCUMENTS</span><h2>上課文件 <small>Class documents</small></h2><p>上傳給合作計畫老師與學生下載的課程文件；只有已開放「上課文件」功能的合作計畫會出現在下方選單中。<br>Upload class documents for teachers and students to download; only partner programs with the class documents feature enabled appear in the menu below.</p></div>
 
