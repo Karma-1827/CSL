@@ -7,6 +7,7 @@ app_name = "tutoring"
 urlpatterns = [
     path("semesters/save/", views.save_semester, name="save_semester"),
     path("semesters/<int:pk>/save/", views.save_semester, name="update_semester"),
+    path("semesters/certificate-open-dates/", views.save_certificate_open_dates, name="save_certificate_open_dates"),
     path("semesters/<int:pk>/archive/", views.archive_semester, name="archive_semester"),
     path("semesters/<int:pk>/delete/", views.delete_semester, name="delete_semester"),
     path("class-documents/save/", views.save_class_document, name="save_class_document"),

@@ -217,6 +217,12 @@ class Semester(models.Model):
         help_text="選填。只延長補簽到與補課堂紀錄(至當天 23:59),不開放排課。 / "
                   "Optional. Extends late check-ins and records only (until 23:59); no new scheduling.",
     )
+    # 只影響證明下載開放時間(當天 00:00 起);空白則為結束後第 3 天。
+    hours_download_opens_on = models.DateField(
+        "證明開放下載日 / Certificate download opens on", null=True, blank=True,
+        help_text="選填。指定後,證明從當天 00:00 起開放;空白則於學期結束後第 3 天開放。 / "
+                  "Optional. Certificates open at 00:00 on this date; blank = three days after the end date.",
+    )
     # NULL = legacy shared period, predating per-program scoping (2026-08). Kept so existing
     # Semester rows and every Pairing/ClassSession that already references them keep working
     # without a data migration. New periods created going forward should always set a program;
@@ -268,7 +274,8 @@ class Semester(models.Model):
 
     @property
     def hours_download_at(self):
-        value = datetime.combine(self.ends_on + timedelta(days=3), time.min)
+        opens_on = self.hours_download_opens_on or (self.ends_on + timedelta(days=3))
+        value = datetime.combine(opens_on, time.min)
         return timezone.make_aware(value, timezone.get_current_timezone())
 
     @property

@@ -3,6 +3,7 @@ from datetime import time
 from django import forms
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
+from django.db.models import Q
 from django.utils.html import escape
 from django.utils.safestring import mark_safe
 
@@ -19,7 +20,6 @@ from .models import (
     PairingStatus,
     Semester,
 )
-from .reporting import tutor_available_programs
 
 
 class FiveMinuteTimeWidget(forms.MultiWidget):
@@ -442,11 +442,19 @@ class HoursDownloadForm(forms.Form):
 
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.user = user
         downloadable_ids = [row.pk for row in Semester.objects.all() if row.is_hours_downloadable]
         self.fields["semester"].queryset = Semester.objects.filter(pk__in=downloadable_ids).order_by("-starts_on")
         if user and user.role == Role.TUTOR:
-            self.fields["program"].queryset = tutor_available_programs(user)
-            self.fields["program"].required = True
+            # 2026-12-26:師大外籍生老師與馬里蘭老師不會重疊,實習計劃固定為老師自己的計畫,不給選。
+            from .services import user_program
+
+            own_program = user_program(user)
+            self.fields["program"].queryset = PartnerProgram.objects.filter(pk=own_program.pk if own_program else None)
+            self.fields["program"].empty_label = None
+            self.fields["program"].initial = own_program.pk if own_program else None
+            self.fields["program"].disabled = True
+            self.fields["program"].required = False
         else:
             del self.fields["program"]
         # 學生一律只用摘要版(2026-12-24 使用者要求):不提供版本與欄位選項,伺服器端也忽略送來的值。
@@ -455,11 +463,19 @@ class HoursDownloadForm(forms.Form):
             del self.fields["version"]
             del self.fields["detail_fields"]
 
+    def _certificate_program(self, cleaned):
+        """證明所屬的合作計畫:老師看所選計畫,學生固定用自己名冊的計畫。"""
+        if self.user and self.user.role == Role.TUTOR:
+            return cleaned.get("program")
+        roster = getattr(self.user, "roster_entry", None)
+        return roster.program if roster and roster.program_id else None
+
     def clean(self):
         cleaned = super().clean()
         if self.summary_only:
             cleaned["version"] = "summary"
             cleaned["detail_fields"] = []
+        program = self._certificate_program(cleaned)
         mode = cleaned.get("mode")
         if mode == "semester":
             semester = cleaned.get("semester")
@@ -467,6 +483,9 @@ class HoursDownloadForm(forms.Form):
                 self.add_error("semester", "請選擇學期。 / Select a semester.")
             elif not semester.is_hours_downloadable:
                 self.add_error("semester", "此學期尚未開放下載。 / This semester is not available yet.")
+            elif program is not None and semester.program_id not in {None, program.pk}:
+                # 2026-12-26:學期的日期範圍不得拿來算別的計畫的時數,否則該計畫的學期還沒開放也能下載。
+                self.add_error("semester", "此學期不屬於所選的合作計畫。 / This semester does not belong to the selected program.")
             elif semester:
                 cleaned["starts_on"], cleaned["ends_on"] = semester.starts_on, semester.ends_on
         elif mode == "range":
@@ -478,10 +497,11 @@ class HoursDownloadForm(forms.Form):
             if start and end and start > end:
                 self.add_error("ends_on", "截至日期不可早於開始日期。 / End date cannot precede start date.")
             if start and end:
-                blocked = [
-                    row for row in Semester.objects.filter(starts_on__lte=end, ends_on__gte=start)
-                    if not row.is_hours_downloadable
-                ]
+                overlapping = Semester.objects.filter(starts_on__lte=end, ends_on__gte=start)
+                if program is not None:
+                    # 只看該計畫的學期(與舊版共用學期);別的計畫學期的開放時間不影響這份證明。
+                    overlapping = overlapping.filter(Q(program=program) | Q(program__isnull=True))
+                blocked = [row for row in overlapping if not row.is_hours_downloadable]
                 if blocked:
                     names = "、".join(row.name_zh for row in blocked)
                     self.add_error(

@@ -5074,6 +5074,63 @@ class PartnerProgramCertificateTests(TestCase):
             start_time=time(10), duration=1, created_by=self.tutor,
         )
 
+    def test_semester_of_another_program_cannot_unlock_hours_download(self):
+        """2026-12-26(正式站發現的漏洞):師大老師選了「已開放的馬里蘭學期」,用那個學期的日期範圍
+        算出師大學期還沒開放的時數。學期須屬於老師自己的計畫(或共用學期),範圍檢查也只看該計畫的學期。"""
+        today = timezone.localdate()
+        # setUp 的學期已有配對不能刪;把它移到很久以前,不與下面的日期範圍重疊。
+        self.semester.starts_on, self.semester.ends_on = today - timedelta(days=900), today - timedelta(days=800)
+        self.semester.save()
+        ntnu_open = Semester.objects.create(
+            name_zh="師大未開放", name_en="NTNU not open", program=self.ntnu_program,
+            starts_on=today - timedelta(days=60), ends_on=today + timedelta(days=30), is_active=True,
+        )
+        maryland_open = Semester.objects.create(
+            name_zh="馬里蘭已開放", name_en="Maryland open", program=self.maryland_program,
+            starts_on=today - timedelta(days=60), ends_on=today - timedelta(days=10), is_active=False,
+        )
+        self.assertFalse(ntnu_open.is_hours_downloadable)
+        self.assertTrue(maryland_open.is_hours_downloadable)
+
+        def form(**data):
+            return HoursDownloadForm({"language": "zh", "version": "summary", **data}, user=self.tutor)
+
+        bad = form(mode="semester", semester=maryland_open.pk)
+        self.assertFalse(bad.is_valid())
+        self.assertIn("semester", bad.errors)
+        rng = {"mode": "range", "starts_on": maryland_open.starts_on, "ends_on": maryland_open.ends_on}
+        self.assertFalse(form(**rng).is_valid())
+
+    def test_certificate_open_date_overrides_default_opening(self):
+        today = timezone.localdate()
+        semester = Semester.objects.create(
+            name_zh="指定開放日", name_en="Custom open", program=self.ntnu_program,
+            starts_on=today - timedelta(days=60), ends_on=today - timedelta(days=30), is_active=False,
+        )
+        self.assertTrue(semester.is_hours_downloadable)
+        semester.hours_download_opens_on = today + timedelta(days=5)
+        self.assertFalse(semester.is_hours_downloadable)
+        semester.hours_download_opens_on = today
+        self.assertTrue(semester.is_hours_downloadable)
+
+    def test_admin_can_set_certificate_open_dates(self):
+        admin = User.objects.create_superuser(username="PP-OPEN-ADMIN", password="Admin-password-2026")
+        today = timezone.localdate()
+        semester = Semester.objects.create(
+            name_zh="開放日設定", name_en="Open date", program=self.ntnu_program,
+            starts_on=today - timedelta(days=60), ends_on=today + timedelta(days=30), is_active=True,
+        )
+        url = reverse("tutoring:save_certificate_open_dates")
+        self.client.force_login(self.tutor)
+        self.assertEqual(self.client.post(url, {f"open_on_{semester.pk}": "2027-01-11"}).status_code, 404)
+        self.client.force_login(admin)
+        self.client.post(url, {f"open_on_{semester.pk}": "2027-01-11"})
+        semester.refresh_from_db()
+        self.assertEqual(str(semester.hours_download_opens_on), "2027-01-11")
+        self.client.post(url, {f"open_on_{semester.pk}": ""})
+        semester.refresh_from_db()
+        self.assertIsNone(semester.hours_download_opens_on)
+
     def test_ntnu_tutee_can_now_download_hours(self):
         self.assertTrue(user_has_hour_records(self.tutee))
 
@@ -5133,19 +5190,20 @@ class PartnerProgramCertificateTests(TestCase):
         response = self.client.get(reverse("tutoring:download_hours"))
         self.assertRedirects(response, f"{reverse('accounts:dashboard')}#hours")
 
-    def test_download_hours_requires_program_for_tutor(self):
-        self.client.force_login(self.tutor)
+    def test_tutor_program_is_locked_to_own_program(self):
+        """2026-12-26:師大外籍生老師與馬里蘭老師不重疊,實習計劃固定為老師自己的計畫;
+        送來的 program 一律忽略(disabled field),不給老師自選。"""
         today = timezone.localdate()
-        response = self.client.post(
-            reverse("tutoring:download_hours"),
-            {
-                "mode": "range", "starts_on": today - timedelta(days=10), "ends_on": today,
-                "version": "summary", "language": "zh",
-            },
+        form = HoursDownloadForm(user=self.tutor)
+        self.assertEqual(list(form.fields["program"].queryset), [self.ntnu_program])
+        self.assertTrue(form.fields["program"].disabled)
+        bound = HoursDownloadForm(
+            {"mode": "range", "starts_on": today - timedelta(days=10), "ends_on": today,
+             "version": "summary", "language": "zh", "program": self.maryland_program.pk},
+            user=self.tutor,
         )
-        self.assertRedirects(response, f"{reverse('accounts:dashboard')}#hours")
-        messages = list(response.wsgi_request._messages)
-        self.assertTrue(any("實習計劃" in str(message) for message in messages))
+        self.assertTrue(bound.is_valid(), bound.errors)
+        self.assertEqual(bound.cleaned_data["program"], self.ntnu_program)
 
     def test_tutor_can_download_ntnu_certificate_via_dropdown(self):
         self.client.force_login(self.tutor)
@@ -5264,6 +5322,14 @@ class PartnerProgramCertificateTests(TestCase):
     def test_tutor_can_download_maryland_certificate_now_that_template_is_shared(self):
         from pypdf import PdfReader
 
+        md_tutor_roster = RosterEntry.objects.create(
+            student_id="PP-TUTOR-MD", name_zh="方案馬里蘭老師", role=Role.TUTOR,
+            education_level=EducationLevel.BACHELOR, identity_category=IdentityCategory.LOCAL,
+            program=self.maryland_program,
+        )
+        md_tutor = User.objects.create_user(
+            username="PP-TUTOR-MD", password="Password-2026", role=Role.TUTOR, roster_entry=md_tutor_roster
+        )
         maryland_tutee_roster = RosterEntry.objects.create(
             student_id="PP-TUTEE-MD2", name_zh="方案馬里蘭學生二", role=Role.TUTEE,
             education_level=EducationLevel.NOT_APPLICABLE, identity_category=IdentityCategory.INTERNATIONAL,
@@ -5272,12 +5338,12 @@ class PartnerProgramCertificateTests(TestCase):
         maryland_tutee = User.objects.create_user(
             username="PP-TUTEE-MD2", password="Password-2026", role=Role.TUTEE, roster_entry=maryland_tutee_roster
         )
-        maryland_pairing = Pairing.objects.create(semester=self.semester, tutor=self.tutor, tutee=maryland_tutee)
+        maryland_pairing = Pairing.objects.create(semester=self.semester, tutor=md_tutor, tutee=maryland_tutee)
         ClassSession.objects.create(
             pairing=maryland_pairing, class_date=timezone.localdate() - timedelta(days=15),
-            start_time=time(14), duration=1, created_by=self.tutor,
+            start_time=time(14), duration=1, created_by=md_tutor,
         )
-        self.client.force_login(self.tutor)
+        self.client.force_login(md_tutor)
         today = timezone.localdate()
         response = self.client.post(
             reverse("tutoring:download_hours"),

@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -97,6 +97,41 @@ def save_semester(request, pk=None):
         for errors in form.errors.values():
             for error in errors:
                 messages.error(request, error)
+    return redirect(f"{reverse('accounts:dashboard')}#semesters")
+
+
+@login_required
+@require_POST
+def save_certificate_open_dates(request):
+    """Admin「證明開放日期」卡片:每個啟用學期各自指定證明開放下載日(空白=結束後第 3 天)。"""
+    if request.user.role != Role.ADMIN:
+        raise Http404
+    parsed = {}
+    for semester in Semester.objects.filter(is_active=True):
+        key = f"open_on_{semester.pk}"
+        if key not in request.POST:
+            continue
+        raw = request.POST.get(key, "").strip()
+        try:
+            parsed[semester.pk] = (semester, datetime.strptime(raw, "%Y-%m-%d").date() if raw else None)
+        except ValueError:
+            messages.error(request, f"{semester.name_zh}：日期格式不正確。 / Invalid date.")
+            return redirect(f"{reverse('accounts:dashboard')}#semesters")
+    changed = []
+    for semester, value in parsed.values():
+        if semester.hours_download_opens_on != value:
+            old = semester.hours_download_opens_on
+            semester.hours_download_opens_on = value
+            semester.save(update_fields=["hours_download_opens_on"])
+            changed.append({"semester_id": semester.pk, "old": str(old) if old else None, "new": str(value) if value else None})
+    if changed:
+        AuditLog.record(
+            actor=request.user,
+            event_type="SEMESTER_CERTIFICATE_OPEN_DATE_SET",
+            description="設定證明開放下載日 / Certificate open dates set",
+            metadata={"changes": changed},
+        )
+    messages.success(request, "證明開放日期已儲存。 / Certificate open dates saved.")
     return redirect(f"{reverse('accounts:dashboard')}#semesters")
 
 
