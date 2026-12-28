@@ -201,7 +201,7 @@
       <div class="semester-hours-list">
         {% for group in semester_history %}
           <details class="semester-hours-card"{% if forloop.first %} open{% endif %}>
-            <summary><span><strong>{{ group.semester.name_zh }}</strong><small>{{ group.semester.name_en }} · {{ group.semester.starts_on|date:"Y/m/d" }}–{{ group.semester.ends_on|date:"Y/m/d" }}</small></span><span class="semester-hours-total">{% if hours_download_allowed %}<strong>{{ group.official_hours }}</strong><small>有效小時 / verified hours</small>{% else %}<strong>{{ group.past_session_count }}</strong><small>堂課 / sessions</small>{% endif %}</span><i aria-hidden="true"></i></summary>
+            <summary><span><strong>{{ group.semester.name_zh }}{% if group.semester.program %}<em class="semester-program-tag">{{ group.semester.program.name_zh }}</em>{% endif %}</strong><small>{{ group.semester.name_en }} · {{ group.semester.starts_on|date:"Y/m/d" }}–{{ group.semester.ends_on|date:"Y/m/d" }}</small></span><span class="semester-hours-total">{% if hours_download_allowed %}<strong>{{ group.official_hours }}</strong><small>有效小時 / verified hours</small>{% else %}<strong>{{ group.past_session_count }}</strong><small>堂課 / sessions</small>{% endif %}</span><i aria-hidden="true"></i></summary>
             <div class="semester-hours-content">{% include "dashboard/class_history_list.html" with sessions=group.sessions %}</div>
           </details>
         {% endfor %}

@@ -1799,7 +1799,14 @@ a {
   flex: 1 1 auto;
   overflow-y: auto;
   min-height: 0;
+  /* 2026-12-28:項目多於視窗高度時,上下邊緣顯示淡淡的陰影提示還能捲動(捲到底就消失)。 */
+  background:
+    linear-gradient(#fff 30%, rgba(255, 255, 255, 0)) center top / 100% 28px no-repeat local,
+    linear-gradient(rgba(255, 255, 255, 0), #fff 70%) center bottom / 100% 28px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, rgba(39, 55, 77, 0.16), rgba(39, 55, 77, 0)) center top / 100% 10px no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, rgba(39, 55, 77, 0.16), rgba(39, 55, 77, 0)) center bottom / 100% 10px no-repeat scroll;
 }
+
 .sidebar-link {
   min-width: 0;
   display: grid;
@@ -1894,6 +1901,10 @@ a {
   color: var(--ink-muted);
   font-size: 0.6rem;
   line-height: 1.55;
+}
+/* 視窗高度不夠時收起提示框,把空間讓給選單(2026-12-28)。 */
+@media (max-height: 820px) {
+  .sidebar-note { display: none; }
 }
 .dashboard-view[hidden] {
   display: none !important;
@@ -2165,7 +2176,8 @@ details.progress-overview-row[open] > summary {
 }
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  /* 2026-12-28:6 張卡固定 3×2(窄螢幕 2 欄),避免 5+1 的孤兒卡。 */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
   margin-bottom: 22px;
 }
@@ -2233,6 +2245,7 @@ details.progress-overview-row[open] > summary {
 .stat-card em {
   margin-top: auto;
   padding-top: 12px;
+  white-space: nowrap;
   color: var(--blue);
   font-size: 0.66rem;
   font-style: normal;
@@ -7287,3 +7300,4 @@ td small {
 .name-correction-period small { color: #526d82; font-weight: 600; }
 .name-correction-period span { color: #27374d; font-weight: 700; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) { .name-correction-period { justify-items: start; text-align: left; } }
+.semester-program-tag { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; color: #8c1d40; background: #f6e3ea; font-size: 0.68rem; font-style: normal; font-weight: 800; vertical-align: middle; }

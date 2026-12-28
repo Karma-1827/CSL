@@ -1147,7 +1147,7 @@ def dashboard(request):
         )
         semester_history = []
         semester_ids = {session.pairing.semester_id for session in all_rows}
-        history_semesters = Semester.objects.filter(pk__in=semester_ids).order_by("-starts_on")
+        history_semesters = Semester.objects.filter(pk__in=semester_ids).select_related("program").order_by("-starts_on")
         for semester in history_semesters:
             semester_rows = [session for session in all_rows if session.pairing.semester_id == semester.pk]
             history_rows = sorted(
