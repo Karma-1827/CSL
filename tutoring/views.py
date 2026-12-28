@@ -113,17 +113,17 @@ def save_certificate_open_dates(request):
             continue
         raw = request.POST.get(key, "").strip()
         try:
-            parsed[semester.pk] = (semester, datetime.strptime(raw, "%Y-%m-%d").date() if raw else None)
+            parsed[semester.pk] = (semester, timezone.make_aware(datetime.strptime(raw, "%Y-%m-%dT%H:%M")) if raw else None)
         except ValueError:
-            messages.error(request, f"{semester.name_zh}：日期格式不正確。 / Invalid date.")
+            messages.error(request, f"{semester.name_zh}：日期時間格式不正確。 / Invalid date or time.")
             return redirect(f"{reverse('accounts:dashboard')}#semesters")
     changed = []
     for semester, value in parsed.values():
-        if semester.hours_download_opens_on != value:
-            old = semester.hours_download_opens_on
-            semester.hours_download_opens_on = value
-            semester.save(update_fields=["hours_download_opens_on"])
-            changed.append({"semester_id": semester.pk, "old": str(old) if old else None, "new": str(value) if value else None})
+        if semester.hours_download_opens_at != value:
+            old = semester.hours_download_opens_at
+            semester.hours_download_opens_at = value
+            semester.save(update_fields=["hours_download_opens_at"])
+            changed.append({"semester_id": semester.pk, "old": old.isoformat() if old else None, "new": value.isoformat() if value else None})
     if changed:
         AuditLog.record(
             actor=request.user,

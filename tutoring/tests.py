@@ -5108,9 +5108,9 @@ class PartnerProgramCertificateTests(TestCase):
             starts_on=today - timedelta(days=60), ends_on=today - timedelta(days=30), is_active=False,
         )
         self.assertTrue(semester.is_hours_downloadable)
-        semester.hours_download_opens_on = today + timedelta(days=5)
+        semester.hours_download_opens_at = timezone.now() + timedelta(hours=1)
         self.assertFalse(semester.is_hours_downloadable)
-        semester.hours_download_opens_on = today
+        semester.hours_download_opens_at = timezone.now() - timedelta(minutes=1)
         self.assertTrue(semester.is_hours_downloadable)
 
     def test_admin_can_set_certificate_open_dates(self):
@@ -5122,14 +5122,16 @@ class PartnerProgramCertificateTests(TestCase):
         )
         url = reverse("tutoring:save_certificate_open_dates")
         self.client.force_login(self.tutor)
-        self.assertEqual(self.client.post(url, {f"open_on_{semester.pk}": "2027-01-11"}).status_code, 404)
+        self.assertEqual(self.client.post(url, {f"open_on_{semester.pk}": "2027-01-11T09:30"}).status_code, 404)
         self.client.force_login(admin)
-        self.client.post(url, {f"open_on_{semester.pk}": "2027-01-11"})
+        self.client.post(url, {f"open_on_{semester.pk}": "2027-01-11T09:30"})
         semester.refresh_from_db()
-        self.assertEqual(str(semester.hours_download_opens_on), "2027-01-11")
+        self.assertEqual(
+            timezone.localtime(semester.hours_download_opens_at).strftime("%Y-%m-%d %H:%M"), "2027-01-11 09:30"
+        )
         self.client.post(url, {f"open_on_{semester.pk}": ""})
         semester.refresh_from_db()
-        self.assertIsNone(semester.hours_download_opens_on)
+        self.assertIsNone(semester.hours_download_opens_at)
 
     def test_ntnu_tutee_can_now_download_hours(self):
         self.assertTrue(user_has_hour_records(self.tutee))
