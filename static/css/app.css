@@ -405,7 +405,7 @@ a {
   border-radius: 7px;
   background: transparent;
   color: var(--ink-muted);
-  font-size: 0.64rem;
+  font-size: 0.75rem;
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
@@ -1858,7 +1858,7 @@ a {
 .sidebar-link small {
   margin-top: 1px;
   color: currentColor;
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 550;
   opacity: 0.72;
 }
@@ -1894,12 +1894,12 @@ a {
   background: var(--slate-100);
 }
 .sidebar-note span {
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 850;
 }
 .sidebar-note small {
   color: var(--ink-muted);
-  font-size: 0.6rem;
+  font-size: 0.72rem;
   line-height: 1.55;
 }
 /* 視窗高度不夠時收起提示框,把空間讓給選單(2026-12-28)。 */
@@ -1967,6 +1967,7 @@ a {
 .summary-metrics > div {
   min-width: 0;
   display: grid;
+  align-content: space-between;
   gap: 6px;
   padding: 14px;
   border: 1px solid rgba(63, 114, 175, 0.16);
@@ -1975,7 +1976,13 @@ a {
 }
 .summary-metrics span {
   color: var(--ink-muted);
-  font-size: 0.66rem;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  line-height: 1.35;
+}
+.summary-metrics span small {
+  display: block;
+  font-size: 0.72rem;
 }
 .summary-metrics strong {
   font-size: 1.45rem;
@@ -2172,8 +2179,14 @@ details.progress-overview-row[open] > summary {
   font-size: 0.84rem;
 }
 .semester-chip.muted {
-  opacity: 0.72;
+  min-width: 0;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  opacity: 0.8;
+  align-self: flex-start;
 }
+.semester-chip.muted span { font-size: 0.78rem; }
 .stat-grid {
   display: grid;
   /* 2026-12-28:6 張卡固定 3×2(窄螢幕 2 欄),避免 5+1 的孤兒卡。 */
@@ -2247,7 +2260,7 @@ details.progress-overview-row[open] > summary {
   padding-top: 12px;
   white-space: nowrap;
   color: var(--blue);
-  font-size: 0.66rem;
+  font-size: 0.75rem;
   font-style: normal;
   font-weight: 750;
 }
@@ -7301,3 +7314,10 @@ td small {
 .name-correction-period span { color: #27374d; font-weight: 700; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) { .name-correction-period { justify-items: start; text-align: left; } }
 .semester-program-tag { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; color: #8c1d40; background: #f6e3ea; font-size: 0.68rem; font-style: normal; font-weight: 800; vertical-align: middle; }
+/* 2026-12-28 UI 微調 */
+.sidebar-group-label { display: block; margin: 6px 4px 0; padding-top: 8px; border-top: 1px solid #f2e5e9; color: #8c1d40; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.04em; }
+.sidebar-group-label small { color: #526d82; font-weight: 600; letter-spacing: 0; }
+.sidebar-nav > .sidebar-group-label:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+@media (max-width: 900px) { .sidebar-group-label { display: none; } }
+.review-status-group.is-empty, .schedule-group.is-empty { opacity: 0.62; }
+.review-status-group.is-empty:hover, .schedule-group.is-empty:hover, .review-status-group.is-empty[open], .schedule-group.is-empty[open] { opacity: 1; }

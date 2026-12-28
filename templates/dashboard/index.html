@@ -16,18 +16,23 @@
         </div>
         <nav class="sidebar-nav">
           {% if request.user.role == 'ADMIN' %}
+            <span class="sidebar-group-label" aria-hidden="true">總覽 <small>Overview</small></span>
             <a class="sidebar-link is-active" href="#overview" data-dashboard-target="overview"><span aria-hidden="true">⌂</span><b>系統總覽<small>Overview</small></b></a>
             <a class="sidebar-link" href="#announcements" data-dashboard-target="announcements"><span aria-hidden="true">★</span><b>公告欄管理<small>Announcements</small></b></a>
+            <span class="sidebar-group-label" aria-hidden="true">人員 <small>People</small></span>
             <a class="sidebar-link" href="#roster" data-dashboard-target="roster"><span aria-hidden="true">☷</span><b>學生名冊<small>Student roster</small></b></a>
             <a class="sidebar-link" href="#qualifications" data-dashboard-target="qualifications"><span aria-hidden="true">✓</span><b>口語能力審核<small>Oral proficiency</small></b>{% if pending_qualifications %}<em>{{ pending_qualifications|length }}</em>{% endif %}</a>
+            <span class="sidebar-group-label" aria-hidden="true">課程 <small>Classes</small></span>
             <a class="sidebar-link" href="#class-overview" data-dashboard-target="class-overview"><span aria-hidden="true">▦</span><b>課程總覽<small>Classes</small></b>{% if class_overview_totals.exceptions %}<em>{{ class_overview_totals.exceptions }}</em>{% endif %}</a>
             <a class="sidebar-link" href="#attendance" data-dashboard-target="attendance"><span aria-hidden="true">☑</span><b>出缺席<small>Attendance</small></b></a>
             <a class="sidebar-link" href="#class-review" data-dashboard-target="class-review"><span aria-hidden="true">↺</span><b>課程審核<small>Class review</small></b>{% if pending_class_reviews %}<em>{{ pending_class_reviews|length }}</em>{% endif %}</a>
             <a class="sidebar-link" href="#class-alerts" data-dashboard-target="class-alerts"><span aria-hidden="true">!</span><b>課堂通報<small>Class alerts</small></b>{% if active_class_alerts %}<em>{{ active_class_alerts|length }}</em>{% endif %}</a>
             <a class="sidebar-link" href="#incident-reports" data-dashboard-target="incident-reports"><span aria-hidden="true">⚑</span><b>異常回報<small>Incident reports</small></b>{% if pending_incident_reports %}<em>{{ pending_incident_reports|length }}</em>{% endif %}</a>
+            <span class="sidebar-group-label" aria-hidden="true">配對 <small>Matching</small></span>
             <a class="sidebar-link" href="#matching" data-dashboard-target="matching"><span aria-hidden="true">↔</span><b>配對管理<small>Matching</small></b></a>
             <a class="sidebar-link" href="#pairing-releases" data-dashboard-target="pairing-releases"><span aria-hidden="true">⌁</span><b>解除配對<small>Pairing releases</small></b>{% if pending_pairing_releases %}<em>{{ pending_pairing_releases|length }}</em>{% endif %}</a>
             <a class="sidebar-link" href="#matching-exclusions" data-dashboard-target="matching-exclusions"><span aria-hidden="true">⊘</span><b>配對排除<small>Matching exclusions</small></b></a>
+            <span class="sidebar-group-label" aria-hidden="true">系統與設定 <small>System & settings</small></span>
             <a class="sidebar-link" href="#oral-exam" data-dashboard-target="oral-exam"><span aria-hidden="true">♪</span><b>線上口語考試<small>Oral exam</small></b>{% if oral_exam_pending_count %}<em>{{ oral_exam_pending_count }}</em>{% endif %}</a>
             <a class="sidebar-link" href="#semesters" data-dashboard-target="semesters"><span aria-hidden="true">▣</span><b>學期設定<small>Semesters</small></b></a>
             <a class="sidebar-link" href="#class-documents" data-dashboard-target="class-documents"><span aria-hidden="true">▤</span><b>上課文件<small>Class documents</small></b></a>
@@ -73,7 +78,7 @@
       {% if current_semester %}
         <div class="semester-chip"><span>目前學期 / Current</span><strong>{{ current_semester }}</strong></div>
       {% else %}
-        <div class="semester-chip muted"><span>目前學期 / Current</span><strong>尚未設定 / Not configured</strong></div>
+        <div class="semester-chip muted"><span>目前學期 / Current：尚未設定 / Not configured</span></div>
       {% endif %}
     </section>
 
@@ -428,7 +433,7 @@
           <div class="attendance-subpanel" data-subpanel="{{ group.key }}"{% if not group.active %} hidden{% endif %}>
         <div class="review-status-sections">
           {% for section in group.sections %}
-            <details class="panel review-status-group status-group-{{ section.status|lower }}"{% if section.open %} open{% endif %}>
+            <details class="panel review-status-group status-group-{{ section.status|lower }}{% if not section.page.paginator.count %} is-empty{% endif %}"{% if section.open %} open{% endif %}>
               <summary><span><strong>{{ section.label }}</strong><small>{{ section.label_en }}</small></span>{% if section.has_updates %}<i class="discussion-updated-dot is-header" role="img" aria-label="有課程在移入後被更新 / Some classes were updated" title="有課程在移入待討論後被老師或學生更新 / Some classes were updated after being flagged"></i>{% endif %}<em>{{ section.page.paginator.count }}</em></summary>
               <div class="makeup-review-list">
                 {% for review in section.page %}
@@ -514,9 +519,9 @@
           <span class="eyebrow">MATCHING STATUS</span>
           <h2>配對概況 <small>Matching summary</small></h2>
           <div class="summary-metrics">
-            <div><span>已配對學生 / Matched students</span><strong>{{ active_pairing_count }}<small>/ 2</small></strong></div>
-            <div><span>收到的邀請 / Received</span><strong>{{ received_invitations|length }}</strong></div>
-            <div><span>已發送的邀請 / Sent</span><strong>{{ sent_invitations|length }}</strong></div>
+            <div><span>已配對<small>Matched</small></span><strong>{{ active_pairing_count }}<small>/ 2</small></strong></div>
+            <div><span>收到邀請<small>Received</small></span><strong>{{ received_invitations|length }}</strong></div>
+            <div><span>已發送邀請<small>Sent</small></span><strong>{{ sent_invitations|length }}</strong></div>
           </div>
         </section>
         </div>

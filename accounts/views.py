@@ -1318,7 +1318,7 @@ def dashboard(request):
                     "status": status,
                     "label": label,
                     "label_en": label_en,
-                    "open": is_open or page_param in request.GET,
+                    "open": (is_open and bool(rows)) or page_param in request.GET,
                     "page_param": page_param,
                     "page": Paginator(rows, 7).get_page(request.GET.get(page_param)),
                     "has_updates": any(getattr(review, "discussion_updated", False) for review in rows),

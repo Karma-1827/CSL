@@ -1,4 +1,4 @@
-<details class="schedule-group schedule-group-{{ group_key }}"{% if open_group %} open{% endif %}>
+<details class="schedule-group schedule-group-{{ group_key }}{% if not sessions %} is-empty{% endif %}"{% if open_group and sessions %} open{% endif %}>
   <summary><span><strong>{{ heading }}</strong><small>{{ heading_en }}</small></span><em>{{ sessions|length }}</em></summary>
   <div class="class-list">
     {% for session in sessions %}
