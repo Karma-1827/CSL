@@ -5126,7 +5126,7 @@ class NameCorrectionPdfTests(TestCase):
         self.assertEqual(flags, {self.correction.pk: False, newer.pk: True})
         self.client.force_login(self.tutor)
         response = self.client.get(reverse("accounts:dashboard"))
-        self.assertContains(response, "你已經送出過申請")
+        self.assertContains(response, "還可以再送")
         self.assertContains(response, "已被新申請取代")
 
     def test_superseded_request_cannot_be_downloaded_again(self):
@@ -5142,6 +5142,26 @@ class NameCorrectionPdfTests(TestCase):
         dashboard = self.client.get(reverse("accounts:dashboard"))
         self.assertNotContains(dashboard, old_url)
         self.assertContains(dashboard, "不可下載")
+
+    def test_submissions_are_limited_to_three(self):
+        self.client.force_login(self.other)
+        url = reverse("accounts:name_correction_submit")
+        payload = {"correct_en": "on", "corrected_name_en": "Limit Test", "doc_passport": "on"}
+        for number in range(3):
+            self.client.post(url, {**payload, "corrected_name_en": f"Limit Test {number}"})
+        self.assertEqual(NameCorrectionRequest.objects.filter(user=self.other).count(), 3)
+        response = self.client.post(url, {**payload, "corrected_name_en": "Limit Test 4"}, follow=True)
+        self.assertEqual(NameCorrectionRequest.objects.filter(user=self.other).count(), 3)
+        self.assertContains(response, "已用完次數")
+        dashboard = self.client.get(reverse("accounts:dashboard"))
+        self.assertNotContains(dashboard, 'data-name-correction-form')
+
+    def test_reminder_text_appears_above_submit_button(self):
+        self.client.force_login(self.other)
+        html = self.client.get(reverse("accounts:dashboard")).content.decode()
+        reminder = html.index("【姓名更正提醒】")
+        self.assertIn("姓名更正以三次為限", html[reminder:reminder + 200])
+        self.assertLess(reminder, html.index("確認提交", reminder))
 
     def test_blank_form_is_no_longer_offered(self):
         from django.urls import NoReverseMatch

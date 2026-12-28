@@ -118,6 +118,7 @@ from .models import (
     DashboardReadState,
     DashboardSection,
     DepartmentOralExamPass,
+    NAME_CORRECTION_MAX_SUBMISSIONS,
     NameCorrectionRequest,
     NameCorrectionSetting,
     OralExamAnnouncement,
@@ -1203,6 +1204,10 @@ def dashboard(request):
                     NameCorrectionRequest.objects.filter(user=request.user).order_by("-created_at", "-pk")
                 ),
                 "name_correction_just_submitted": request.session.pop("name_correction_just_submitted", None),
+                "name_correction_max": NAME_CORRECTION_MAX_SUBMISSIONS,
+                "name_correction_remaining": max(
+                    0, NAME_CORRECTION_MAX_SUBMISSIONS - NameCorrectionRequest.objects.filter(user=request.user).count()
+                ),
                 "incident_report_form": StandaloneIncidentReportForm(),
                 "own_incident_reports": IncidentReport.objects.filter(reporter=request.user).prefetch_related("replies").order_by("-created_at"),
                 "release_notices": release_notices,
@@ -2895,6 +2900,13 @@ def name_correction_submit(request):
     setting = NameCorrectionSetting.current()
     if not setting or not setting.is_open():
         messages.error(request, "姓名更正目前未開放申請。 / Name correction is not open right now.")
+        return redirect(target)
+    if NameCorrectionRequest.objects.filter(user=request.user).count() >= NAME_CORRECTION_MAX_SUBMISSIONS:
+        messages.error(
+            request,
+            f"姓名更正以 {NAME_CORRECTION_MAX_SUBMISSIONS} 次為限，你已用完次數。 / "
+            f"Name correction is limited to {NAME_CORRECTION_MAX_SUBMISSIONS} submissions and you have used them all.",
+        )
         return redirect(target)
     form = NameCorrectionRequestForm(request.POST, user=request.user)
     if not form.is_valid():

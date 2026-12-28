@@ -852,6 +852,9 @@ class NameCorrectionSetting(models.Model):
         return f"{self.opens_at} ~ {self.closes_at}"
 
 
+NAME_CORRECTION_MAX_SUBMISSIONS = 3  # 助教規定:姓名更正以三次為限
+
+
 class NameCorrectionRequest(models.Model):
     """老師在系統內提交的「姓名更正申請」紀錄(紙本表單仍要簽名送系辦,這裡只留系統紀錄)。
     原姓名是送出當下從帳號資料抓的快照,不採信使用者自填。"""

@@ -274,62 +274,61 @@
 <section class="dashboard-view" data-dashboard-panel="name-correction">
   <div class="view-heading"><span>NAME CORRECTION</span><h2>姓名更正 <small>Name correction</small></h2><p>系統登錄的中文或英文姓名有誤時，可在管理員開放的期間內提交更正申請；仍須印出紙本申請表、親筆簽名並附證件影本送交系辦，紙本送達後才算完成。<br>If your Chinese or English name is registered incorrectly, submit a correction request while the window is open. You must still hand in the signed paper form with copies of your documents; the application is complete only once the paper copy reaches the department office.</p></div>
   <section class="panel name-correction-card">
-    <div class="panel-heading"><div><span class="eyebrow">APPLICATION</span><h2>填寫申請資料 <small>Application details</small></h2></div></div>
+    <div class="panel-heading"><div><span class="eyebrow">APPLICATION</span><h2>填寫申請資料 <small>Application details</small></h2></div>{% if name_correction_setting and name_correction_setting.opens_at %}<p class="name-correction-period"><strong>開放時間 <small>Open</small></strong><span>{{ name_correction_setting.opens_at|date:"Y-m-d H:i" }} ～ {{ name_correction_setting.closes_at|date:"Y-m-d H:i" }}</span></p>{% endif %}</div>
     {% if name_correction_just_submitted %}
       <div class="name-correction-submitted" role="status">
         <div><strong>已送出申請，請接著印出申請表</strong><small>Submitted. Please print the form, sign it by hand, and hand it in with copies of your documents.</small></div>
         <a class="button button-primary" href="{% url 'accounts:name_correction_pdf' name_correction_just_submitted %}" data-no-back>下載申請表 PDF <small>Download form</small></a>
       </div>
     {% endif %}
-    {% if name_correction_setting and name_correction_setting.opens_at %}<p class="name-correction-window">開放時間：{{ name_correction_setting.opens_at|date:"Y-m-d H:i" }} ～ {{ name_correction_setting.closes_at|date:"Y-m-d H:i" }}<br><small>Open: {{ name_correction_setting.opens_at|date:"Y-m-d H:i" }} – {{ name_correction_setting.closes_at|date:"Y-m-d H:i" }}</small></p>{% endif %}
     {% if name_correction_open %}
       {% if own_name_correction_requests %}
-      <div class="name-correction-resubmit-note" role="note"><strong>你已經送出過申請</strong><small>重新送出會以最新一筆為準，請印出並簽署新的申請表，舊的申請表請勿再繳交。<br>You have already submitted a request. A new submission replaces the earlier one — print and sign the new form and do not hand in the old one.</small></div>
+      <p class="name-correction-window">已送出 {{ own_name_correction_requests|length }} 次，還可以再送 {{ name_correction_remaining }} 次（上限 {{ name_correction_max }} 次）；重新送出以最新一筆為準，請使用新的申請表。<br><small>Submitted {{ own_name_correction_requests|length }} time(s), {{ name_correction_remaining }} left (limit {{ name_correction_max }}). A new submission replaces the earlier one — use the new form.</small></p>
       {% endif %}
-      <form class="name-correction-form" action="{% url 'accounts:name_correction_submit' %}" method="post" data-name-correction-form>{% csrf_token %}
-        <section class="name-correction-step">
-          <div class="name-correction-step-heading"><span>1</span><div><strong>基本資料</strong><small>Basic information</small></div></div>
-          <div class="name-correction-basic">
-            <div class="name-correction-id"><small>學號 Student ID</small><strong>{{ request.user.username }}</strong></div>
-            <label class="name-correction-email"><span>聯絡電子郵件（選填） <small>Contact email (optional)</small></span>{{ name_correction_form.contact_email }}</label>
+      {% if name_correction_remaining %}
+      <form class="nc-form" action="{% url 'accounts:name_correction_submit' %}" method="post" data-name-correction-form>{% csrf_token %}
+        <div class="nc-section">
+          <h3><span>1</span>基本資料 <small>Basic information</small></h3>
+          <div class="nc-basic">
+            <div class="nc-id"><small>學號 Student ID</small><strong>{{ request.user.username }}</strong></div>
+            <label class="nc-field"><small>聯絡電子郵件（選填） Contact email (optional)</small>{{ name_correction_form.contact_email }}</label>
           </div>
-        </section>
-        <section class="name-correction-step">
-          <div class="name-correction-step-heading"><span>2</span><div><strong>更正項目</strong><small>Items to correct（至少選一項 / choose at least one）</small></div></div>
-          <div class="name-correction-rows">
-            <div class="name-correction-row is-off" data-name-correction-row>
-              <label class="name-correction-chip">{{ name_correction_form.correct_zh }}<span><strong>中文姓名</strong><small>Chinese name</small></span></label>
-              <div class="name-correction-compare">
-                <div class="name-correction-current"><small>系統原登錄 / In system</small><strong>{{ request.user.name_zh|default:"—" }}</strong></div>
-                <span class="name-correction-arrow" aria-hidden="true">→</span>
-                <label class="name-correction-new"><small>更正後姓名 / Corrected name</small>{{ name_correction_form.corrected_name_zh }}</label>
-              </div>
+        </div>
+        <div class="nc-section">
+          <h3><span>2</span>更正項目 <small>Items to correct · 至少選一項 / choose at least one</small></h3>
+          <div class="nc-table" role="group" aria-label="更正項目 / Items to correct">
+            <div class="nc-head" aria-hidden="true"><span>項目 Item</span><span>系統原登錄姓名 In system</span><span>更正後姓名 Corrected name</span></div>
+            <div class="nc-row" data-name-correction-row>
+              <label class="nc-check">{{ name_correction_form.correct_zh }}<span>中文姓名 <small>Chinese name</small></span></label>
+              <span class="nc-current">{{ request.user.name_zh|default:"—" }}</span>
+              <label class="nc-new"><span class="visually-hidden">更正後中文姓名 Corrected Chinese name</span>{{ name_correction_form.corrected_name_zh }}</label>
             </div>
-            <div class="name-correction-row is-off" data-name-correction-row>
-              <label class="name-correction-chip">{{ name_correction_form.correct_en }}<span><strong>英文姓名</strong><small>English name</small></span></label>
-              <div class="name-correction-compare">
-                <div class="name-correction-current"><small>系統原登錄 / In system</small><strong>{{ request.user.name_en|default:"—" }}</strong></div>
-                <span class="name-correction-arrow" aria-hidden="true">→</span>
-                <label class="name-correction-new"><small>更正後姓名 / Corrected name</small>{{ name_correction_form.corrected_name_en }}</label>
-              </div>
+            <div class="nc-row" data-name-correction-row>
+              <label class="nc-check">{{ name_correction_form.correct_en }}<span>英文姓名 <small>English name</small></span></label>
+              <span class="nc-current">{{ request.user.name_en|default:"—" }}</span>
+              <label class="nc-new"><span class="visually-hidden">更正後英文姓名 Corrected English name</span>{{ name_correction_form.corrected_name_en }}</label>
             </div>
           </div>
-        </section>
-        <section class="name-correction-step">
-          <div class="name-correction-step-heading"><span>3</span><div><strong>紙本檢附證件</strong><small>Documents attached on paper（至少選一項 / choose at least one）</small></div></div>
-          <div class="name-correction-chips">
-            <label class="name-correction-chip">{{ name_correction_form.doc_passport }}<span><strong>護照</strong><small>Passport</small></span></label>
-            <label class="name-correction-chip">{{ name_correction_form.doc_health_card }}<span><strong>健保卡</strong><small>NHI card</small></span></label>
-            <label class="name-correction-chip">{{ name_correction_form.doc_residence_permit }}<span><strong>居留證</strong><small>Residence permit</small></span></label>
-            <label class="name-correction-chip">{{ name_correction_form.doc_id_card }}<span><strong>身分證</strong><small>ID card</small></span></label>
+        </div>
+        <div class="nc-section">
+          <h3><span>3</span>紙本檢附證件 <small>Documents attached on paper · 至少選一項 / choose at least one</small></h3>
+          <div class="nc-docs" role="group" aria-label="紙本檢附證件 / Documents">
+            <label class="nc-check">{{ name_correction_form.doc_passport }}<span>護照 <small>Passport</small></span></label>
+            <label class="nc-check">{{ name_correction_form.doc_health_card }}<span>健保卡 <small>NHI card</small></span></label>
+            <label class="nc-check">{{ name_correction_form.doc_residence_permit }}<span>居留證 <small>Residence permit</small></span></label>
+            <label class="nc-check">{{ name_correction_form.doc_id_card }}<span>身分證 <small>ID card</small></span></label>
           </div>
-          <p class="name-correction-note">請勿在此上傳證件；證件影本請隨簽名後的紙本申請表交給系辦。<br><small>Do not upload documents here; hand in copies with the signed paper form.</small></p>
-        </section>
-        <div class="name-correction-actions">
+          <p class="nc-hint">請勿在此上傳證件；證件影本請隨簽名後的紙本申請表交給系辦。 <small>Do not upload documents here; hand in copies with the signed paper form.</small></p>
+        </div>
+        <p class="nc-reminder" role="note"><strong>【姓名更正提醒】</strong>姓名更正以三次為限。請依正式證件所載的中、英文姓名填寫，確認無誤後再送出。請勿任意更改姓名，以免日後因證書姓名與證件不符，影響證書查驗。<small>Name correction is limited to three submissions. Enter your Chinese and English names exactly as they appear on your official documents and double-check before submitting. Please do not change your name arbitrarily, as a mismatch between the certificate and your documents may affect certificate verification.</small></p>
+        <div class="nc-actions">
           <button class="button button-primary" type="submit">確認提交 <small>Submit</small></button>
           <button class="button button-secondary" type="reset">清空 <small>Clear</small></button>
         </div>
       </form>
+      {% else %}
+      <div class="empty-state">姓名更正以 {{ name_correction_max }} 次為限，你已用完次數。<br>Name correction is limited to {{ name_correction_max }} submissions and you have used them all.</div>
+      {% endif %}
     {% else %}
       <div class="empty-state">姓名更正目前未開放申請。<br>Name correction is not open right now.</div>
     {% endif %}
