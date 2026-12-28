@@ -3756,20 +3756,27 @@ td small {
 .review-status-group > summary small,
 .schedule-group > summary small {
   color: var(--ink-muted);
-  font-size: 0.62rem;
+  font-size: 0.72rem;
   font-weight: 600;
 }
 .review-status-group > summary > em,
 .schedule-group > summary > em {
-  min-width: 28px;
-  padding: 4px 8px;
+  min-width: 32px;
+  padding: 4px 10px;
   border-radius: 999px;
-  color: var(--ocean-800);
-  background: var(--ocean-100);
-  font-size: 0.62rem;
+  color: #fff;
+  background: #8c1d40;
+  font-size: 0.8rem;
   font-style: normal;
   font-weight: 850;
   text-align: center;
+}
+/* 2026-12-28:筆數徽章——有資料用深紅底白字,0 筆改為淡灰,一眼分辨有沒有待處理。 */
+.review-status-group.is-empty > summary > em,
+.schedule-group.is-empty > summary > em {
+  color: #6b7a86;
+  background: #e9edf1;
+  font-weight: 700;
 }
 .review-status-group > .makeup-review-list,
 .schedule-group > .class-list {
@@ -4773,6 +4780,12 @@ td small {
     overflow-x: auto;
     padding: 9px;
     scrollbar-width: thin;
+    /* 2026-12-28:左右邊緣的淡色陰影提示還能左右滑(捲到盡頭就消失)。 */
+    background:
+      linear-gradient(to right, #fff 30%, rgba(255, 255, 255, 0)) left center / 32px 100% no-repeat local,
+      linear-gradient(to left, #fff 30%, rgba(255, 255, 255, 0)) right center / 32px 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, rgba(39, 55, 77, 0.22), rgba(39, 55, 77, 0)) left center / 12px 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, rgba(39, 55, 77, 0.22), rgba(39, 55, 77, 0)) right center / 12px 100% no-repeat scroll;
   }
   .sidebar-link {
     grid-template-columns: 26px auto auto;
