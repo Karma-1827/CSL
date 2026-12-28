@@ -275,8 +275,17 @@
   <div class="view-heading"><span>NAME CORRECTION</span><h2>姓名更正 <small>Name correction</small></h2><p>系統登錄的中文或英文姓名有誤時，可在管理員開放的期間內提交更正申請；仍須印出紙本申請表、親筆簽名並附證件影本送交系辦，紙本送達後才算完成。<br>If your Chinese or English name is registered incorrectly, submit a correction request while the window is open. You must still hand in the signed paper form with copies of your documents; the application is complete only once the paper copy reaches the department office.</p></div>
   <section class="panel name-correction-card">
     <div class="panel-heading"><div><span class="eyebrow">APPLICATION</span><h2>填寫申請資料 <small>Application details</small></h2></div></div>
+    {% if name_correction_just_submitted %}
+      <div class="name-correction-submitted" role="status">
+        <div><strong>已送出申請，請接著印出申請表</strong><small>Submitted. Please print the form, sign it by hand, and hand it in with copies of your documents.</small></div>
+        <a class="button button-primary" href="{% url 'accounts:name_correction_pdf' name_correction_just_submitted %}" data-no-back>下載申請表 PDF <small>Download form</small></a>
+      </div>
+    {% endif %}
     {% if name_correction_setting and name_correction_setting.opens_at %}<p class="name-correction-window">開放時間：{{ name_correction_setting.opens_at|date:"Y-m-d H:i" }} ～ {{ name_correction_setting.closes_at|date:"Y-m-d H:i" }}<br><small>Open: {{ name_correction_setting.opens_at|date:"Y-m-d H:i" }} – {{ name_correction_setting.closes_at|date:"Y-m-d H:i" }}</small></p>{% endif %}
     {% if name_correction_open %}
+      {% if own_name_correction_requests %}
+      <div class="name-correction-resubmit-note" role="note"><strong>你已經送出過申請</strong><small>重新送出會以最新一筆為準，請印出並簽署新的申請表，舊的申請表請勿再繳交。<br>You have already submitted a request. A new submission replaces the earlier one — print and sign the new form and do not hand in the old one.</small></div>
+      {% endif %}
       <form class="name-correction-form" action="{% url 'accounts:name_correction_submit' %}" method="post" data-name-correction-form>{% csrf_token %}
         <section class="name-correction-step">
           <div class="name-correction-step-heading"><span>1</span><div><strong>基本資料</strong><small>Basic information</small></div></div>
@@ -312,6 +321,7 @@
             <label class="name-correction-chip">{{ name_correction_form.doc_passport }}<span><strong>護照</strong><small>Passport</small></span></label>
             <label class="name-correction-chip">{{ name_correction_form.doc_health_card }}<span><strong>健保卡</strong><small>NHI card</small></span></label>
             <label class="name-correction-chip">{{ name_correction_form.doc_residence_permit }}<span><strong>居留證</strong><small>Residence permit</small></span></label>
+            <label class="name-correction-chip">{{ name_correction_form.doc_id_card }}<span><strong>身分證</strong><small>ID card</small></span></label>
           </div>
           <p class="name-correction-note">請勿在此上傳證件；證件影本請隨簽名後的紙本申請表交給系辦。<br><small>Do not upload documents here; hand in copies with the signed paper form.</small></p>
         </section>
@@ -328,11 +338,12 @@
     <div class="panel-heading"><div><span class="eyebrow">HISTORY</span><h2>我送出的申請 <small>My submitted requests</small></h2></div></div>
     {% if own_name_correction_requests %}
       <div class="table-wrap"><table>
-        <thead><tr><th>提交時間 <small>Submitted</small></th><th>更正內容 <small>Correction</small></th><th>檢附證件 <small>Documents</small></th></tr></thead>
+        <thead><tr><th>提交時間 <small>Submitted</small></th><th>更正內容 <small>Correction</small></th><th>檢附證件 <small>Documents</small></th><th>申請表 <small>Form</small></th></tr></thead>
         <tbody>{% for item in own_name_correction_requests %}
-          <tr><td>{{ item.created_at|date:"Y-m-d H:i" }}</td>
+          <tr{% if not item.is_latest %} class="name-correction-superseded"{% endif %}><td>{{ item.created_at|date:"Y-m-d H:i" }}{% if item.is_latest %}<em class="status-badge status-approved">有效 Current</em>{% else %}<em class="status-badge">已被新申請取代 Superseded</em>{% endif %}</td>
           <td class="name-correction-change-cell">{% if item.correct_zh %}<span class="name-correction-change">中文：{{ item.original_name_zh|default:"—" }} → <strong>{{ item.corrected_name_zh }}</strong></span>{% endif %}{% if item.correct_en %}<span class="name-correction-change">English: {{ item.original_name_en|default:"—" }} → <strong>{{ item.corrected_name_en }}</strong></span>{% endif %}</td>
-          <td>{{ item.document_labels|join:"、" }}</td></tr>
+          <td>{{ item.document_labels|join:"、" }}</td>
+          <td>{% if item.is_latest %}<a class="button button-secondary button-small" href="{% url 'accounts:name_correction_pdf' item.pk %}" data-no-back>下載 PDF <small>Download</small></a>{% else %}<span class="name-correction-no-download">不可下載<small>Not available</small></span>{% endif %}</td></tr>
         {% endfor %}</tbody>
       </table></div>
     {% else %}<div class="empty-state">目前沒有提交過姓名更正申請。 / You haven't submitted any name correction requests.</div>{% endif %}

@@ -15,7 +15,7 @@ from urllib.parse import urlencode
 from django.core.paginator import Paginator
 from django.core.validators import URLValidator
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Max, Q
 from django.http import FileResponse, Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -775,10 +775,8 @@ def dashboard(request):
                 "roster_import_form": RosterImportForm(),
                 "name_correction_setting": NameCorrectionSetting.current(),
                 "name_correction_setting_form": NameCorrectionSettingForm(instance=NameCorrectionSetting.current()),
-                "name_correction_page": Paginator(
-                    NameCorrectionRequest.objects.select_related("user").order_by("-created_at", "-pk"), 20
-                ).get_page(request.GET.get("name_correction_page")),
-                "name_correction_total": NameCorrectionRequest.objects.count(),
+                "name_correction_page": _name_correction_page(request),
+                "name_correction_total": NameCorrectionRequest.objects.values("user_id").distinct().count(),
                 "quick_import_programs": PartnerProgram.objects.filter(is_active=True).order_by("name_zh"),
                 "class_document_programs": class_document_programs,
                 "class_document_rows": class_document_rows,
@@ -1201,7 +1199,10 @@ def dashboard(request):
                 "name_correction_setting": NameCorrectionSetting.current(),
                 "name_correction_open": bool(NameCorrectionSetting.current() and NameCorrectionSetting.current().is_open()),
                 "name_correction_form": NameCorrectionRequestForm(user=request.user),
-                "own_name_correction_requests": NameCorrectionRequest.objects.filter(user=request.user),
+                "own_name_correction_requests": NameCorrectionRequest.mark_latest(
+                    NameCorrectionRequest.objects.filter(user=request.user).order_by("-created_at", "-pk")
+                ),
+                "name_correction_just_submitted": request.session.pop("name_correction_just_submitted", None),
                 "incident_report_form": StandaloneIncidentReportForm(),
                 "own_incident_reports": IncidentReport.objects.filter(reporter=request.user).prefetch_related("replies").order_by("-created_at"),
                 "release_notices": release_notices,
@@ -2913,13 +2914,69 @@ def name_correction_submit(request):
         description="提交姓名更正申請 / Name correction request submitted",
         metadata={"request_id": correction.pk, "zh": correction.correct_zh, "en": correction.correct_en},
     )
+    request.session["name_correction_just_submitted"] = correction.pk
     messages.success(
         request,
-        "已提交姓名更正申請。請依系辦規定印出紙本申請表、親筆簽名並附證件影本送交系辦，紙本送達後才算完成申請。 / "
+        "已提交姓名更正申請。請下載申請表 PDF、印出後親筆簽名，並附證件影本送交系辦，紙本送達後才算完成申請。 / "
         "Name correction request submitted. Please also hand in the signed paper form with copies of your documents; "
         "the application is complete only once the paper copy reaches the department office.",
     )
     return redirect(target)
+
+
+def _name_correction_page(request):
+    """以使用者為單位:每位使用者一列(最新一筆摘要+送出筆數),展開看全部筆數;依最新送出時間排序。"""
+    people = (
+        NameCorrectionRequest.objects.values("user_id")
+        .annotate(last_at=Max("created_at"), total=Count("pk"))
+        .order_by("-last_at", "-user_id")
+    )
+    page = Paginator(people, 20).get_page(request.GET.get("name_correction_page"))
+    user_ids = [row["user_id"] for row in page.object_list]
+    grouped = {}
+    for item in NameCorrectionRequest.objects.filter(user_id__in=user_ids).order_by("-created_at", "-pk"):
+        grouped.setdefault(item.user_id, []).append(item)
+    users = {user.pk: user for user in User.objects.filter(pk__in=user_ids)}
+    rows = []
+    for row in page.object_list:
+        items = grouped.get(row["user_id"], [])
+        for index, item in enumerate(items):
+            item.is_latest = index == 0
+        rows.append({"user": users.get(row["user_id"]), "total": row["total"], "latest": items[0] if items else None, "items": items})
+    page.object_list = rows
+    return page
+
+
+def _name_correction_pdf_response(request, correction, filename):
+    from .name_correction_pdf import build_name_correction_pdf
+
+    setting = NameCorrectionSetting.current()
+    semester = active_semester(user_program(request.user))
+    content = build_name_correction_pdf(
+        correction=correction,
+        semester_name=semester.name_zh if semester else "",
+        closes_at=timezone.localtime(setting.closes_at) if setting and setting.closes_at else None,
+    )
+    response = HttpResponse(content, content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@role_required(Role.TUTOR)
+def name_correction_pdf(request, pk):
+    """列印用申請表(已填):只有申請人本人能下載自己送出的那一筆。"""
+    correction = get_object_or_404(NameCorrectionRequest, pk=pk, user=request.user)
+    if not correction.is_latest_for_user():
+        # 重填後舊申請已被取代:不能再下載,避免印出舊表繳交。
+        messages.error(request, "這筆申請已被新的申請取代，不能再下載；請使用最新一筆。 / This request was replaced by a newer one and can no longer be downloaded.")
+        return redirect(reverse("accounts:dashboard") + "#name-correction")
+    AuditLog.record(
+        actor=request.user, target_user=request.user, event_type="NAME_CORRECTION_PDF_DOWNLOADED",
+        description="下載姓名更正申請表 PDF / Name correction form downloaded",
+        metadata={"request_id": correction.pk},
+    )
+    return _name_correction_pdf_response(request, correction, f"MPTS-name-correction-{request.user.username}.pdf")
 
 
 @role_required(Role.ADMIN)

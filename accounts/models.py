@@ -868,6 +868,7 @@ class NameCorrectionRequest(models.Model):
     doc_passport = models.BooleanField("護照", default=False)
     doc_health_card = models.BooleanField("健保卡", default=False)
     doc_residence_permit = models.BooleanField("居留證", default=False)
+    doc_id_card = models.BooleanField("身分證", default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -875,10 +876,27 @@ class NameCorrectionRequest(models.Model):
         verbose_name = "姓名更正申請 / Name correction request"
         verbose_name_plural = verbose_name
 
+    def is_latest_for_user(self):
+        newest = type(self).objects.filter(user_id=self.user_id).order_by("-created_at", "-pk").first()
+        return newest is not None and newest.pk == self.pk
+
+    @classmethod
+    def mark_latest(cls, items):
+        """每位老師只有最新一筆有效;舊的標成「已被新申請取代」(重填一份時以最新為準)。"""
+        items = list(items)
+        latest_ids = set(
+            cls.objects.filter(user_id__in={item.user_id for item in items})
+            .order_by("user_id", "-created_at", "-pk").distinct("user_id").values_list("pk", flat=True)
+        )
+        for item in items:
+            item.is_latest = item.pk in latest_ids
+        return items
+
     @property
     def document_labels(self):
         pairs = (
             (self.doc_passport, "護照"), (self.doc_health_card, "健保卡"), (self.doc_residence_permit, "居留證"),
+            (self.doc_id_card, "身分證"),
         )
         return [label for flag, label in pairs if flag]
 

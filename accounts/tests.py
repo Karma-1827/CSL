@@ -5061,3 +5061,106 @@ class NameCorrectionTests(TestCase):
         html = self.client.get(reverse("accounts:dashboard")).content.decode()
         self.assertIn("姓名更正目前未開放申請", html)
         self.assertNotIn("確認提交", html)
+
+
+class NameCorrectionPdfTests(TestCase):
+    def setUp(self):
+        from datetime import timedelta
+        roster = RosterEntry.objects.create(
+            student_id="NCP-TUTOR", name_zh="印表老師", name_en="Print Tutor", role=Role.TUTOR,
+            education_level=EducationLevel.MASTER, identity_category=IdentityCategory.LOCAL,
+        )
+        self.tutor = User.objects.create_user(
+            username="NCP-TUTOR", password="Password-2026", role=Role.TUTOR, roster_entry=roster,
+            name_zh="印表老師", name_en="Print Tutor",
+        )
+        other_roster = RosterEntry.objects.create(
+            student_id="NCP-OTHER", name_zh="他人", role=Role.TUTOR,
+            education_level=EducationLevel.MASTER, identity_category=IdentityCategory.LOCAL,
+        )
+        self.other = User.objects.create_user(
+            username="NCP-OTHER", password="Password-2026", role=Role.TUTOR, roster_entry=other_roster,
+            name_zh="他人", name_en="Other",
+        )
+        now = timezone.now()
+        NameCorrectionSetting.objects.create(opens_at=now - timedelta(days=1), closes_at=now + timedelta(days=5))
+        self.correction = NameCorrectionRequest.objects.create(
+            user=self.tutor, student_id="NCP-TUTOR", contact_email="a@example.com",
+            correct_zh=True, original_name_zh="印表老師", corrected_name_zh="印表新師",
+            doc_passport=True,
+        )
+
+    def _text(self, response):
+        from io import BytesIO
+        from pypdf import PdfReader
+        return "".join("".join(page.extract_text().split()) for page in PdfReader(BytesIO(response.content)).pages)
+
+    def test_filled_pdf_contains_submission_and_blank_signature(self):
+        self.client.force_login(self.tutor)
+        response = self.client.get(reverse("accounts:name_correction_pdf", args=[self.correction.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        text = self._text(response)
+        for expected in ("MPTS姓名更正申請表", "NCP-TUTOR", "a@example.com", "印表新師", "不更正", "申請人親筆簽名", "繳件期限"):
+            self.assertIn(expected, text)
+        self.assertTrue(AuditLog.objects.filter(event_type="NAME_CORRECTION_PDF_DOWNLOADED", actor=self.tutor).exists())
+
+    def test_id_card_is_selectable_and_printed_on_form(self):
+        self.client.force_login(self.other)
+        self.client.post(reverse("accounts:name_correction_submit"), {
+            "correct_en": "on", "corrected_name_en": "Another", "doc_id_card": "on",
+        })
+        item = NameCorrectionRequest.objects.get(user=self.other)
+        self.assertTrue(item.doc_id_card)
+        self.assertEqual(item.document_labels, ["身分證"])
+        text = self._text(self.client.get(reverse("accounts:name_correction_pdf", args=[item.pk])))
+        self.assertIn("身分證", text)
+
+    def test_resubmission_marks_only_latest_as_current(self):
+        newer = NameCorrectionRequest.objects.create(
+            user=self.tutor, student_id="NCP-TUTOR", correct_en=True, original_name_en="Print Tutor",
+            corrected_name_en="Print Tutorial", doc_id_card=True,
+        )
+        rows = NameCorrectionRequest.mark_latest(NameCorrectionRequest.objects.filter(user=self.tutor))
+        flags = {row.pk: row.is_latest for row in rows}
+        self.assertEqual(flags, {self.correction.pk: False, newer.pk: True})
+        self.client.force_login(self.tutor)
+        response = self.client.get(reverse("accounts:dashboard"))
+        self.assertContains(response, "你已經送出過申請")
+        self.assertContains(response, "已被新申請取代")
+
+    def test_superseded_request_cannot_be_downloaded_again(self):
+        newer = NameCorrectionRequest.objects.create(
+            user=self.tutor, student_id="NCP-TUTOR", correct_en=True, original_name_en="Print Tutor",
+            corrected_name_en="Print Tutorial", doc_passport=True,
+        )
+        self.client.force_login(self.tutor)
+        old_url = reverse("accounts:name_correction_pdf", args=[self.correction.pk])
+        response = self.client.get(old_url)
+        self.assertRedirects(response, f"{reverse('accounts:dashboard')}#name-correction", fetch_redirect_response=False)
+        self.assertEqual(self.client.get(reverse("accounts:name_correction_pdf", args=[newer.pk])).status_code, 200)
+        dashboard = self.client.get(reverse("accounts:dashboard"))
+        self.assertNotContains(dashboard, old_url)
+        self.assertContains(dashboard, "不可下載")
+
+    def test_blank_form_is_no_longer_offered(self):
+        from django.urls import NoReverseMatch
+        with self.assertRaises(NoReverseMatch):
+            reverse("accounts:name_correction_blank_pdf")
+
+    def test_other_tutor_and_non_tutor_cannot_download(self):
+        url = reverse("accounts:name_correction_pdf", args=[self.correction.pk])
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.client.logout()
+        self.assertEqual(self.client.get(url).status_code, 302)
+
+    def test_submit_flags_download_button_on_next_dashboard_load(self):
+        self.client.force_login(self.other)
+        response = self.client.post(reverse("accounts:name_correction_submit"), {
+            "contact_email": "", "correct_en": "on", "corrected_name_en": "Another",
+            "doc_health_card": "on",
+        }, follow=True)
+        self.assertContains(response, "下載申請表 PDF")
+        again = self.client.get(reverse("accounts:dashboard"))
+        self.assertNotContains(again, "已送出申請，請接著印出申請表")

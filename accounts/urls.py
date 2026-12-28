@@ -26,6 +26,7 @@ urlpatterns = [
     path("qualification/<int:pk>/review/", views.review_qualification, name="review_qualification"),
     path("oral-exam/tutor/<int:tutor_pk>/review/", views.review_oral_exam_tutor, name="review_oral_exam_tutor"),
     path("name-correction/submit/", views.name_correction_submit, name="name_correction_submit"),
+    path("name-correction/<int:pk>/pdf/", views.name_correction_pdf, name="name_correction_pdf"),
     path("name-correction/setting/", views.name_correction_save_setting, name="name_correction_save_setting"),
     path("roster/import/", views.roster_import, name="roster_import"),
     path("roster/import/quick/<str:category_code>/", views.roster_import_quick, name="roster_import_quick"),

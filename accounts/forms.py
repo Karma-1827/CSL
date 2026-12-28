@@ -1117,7 +1117,7 @@ class NameCorrectionRequestForm(forms.ModelForm):
         model = NameCorrectionRequest
         fields = (
             "contact_email", "correct_zh", "corrected_name_zh", "correct_en", "corrected_name_en",
-            "doc_passport", "doc_health_card", "doc_residence_permit",
+            "doc_passport", "doc_health_card", "doc_residence_permit", "doc_id_card",
         )
         widgets = {
             "corrected_name_zh": forms.TextInput(attrs={"maxlength": 100, "autocomplete": "off"}),
@@ -1157,7 +1157,7 @@ class NameCorrectionRequestForm(forms.ModelForm):
                     self.add_error(field, f"更正後的{label}與目前登錄相同。 / The corrected {label} is the same as the current one.")
             else:
                 cleaned[field] = ""
-        if not (cleaned.get("doc_passport") or cleaned.get("doc_health_card") or cleaned.get("doc_residence_permit")):
+        if not any(cleaned.get(key) for key in ("doc_passport", "doc_health_card", "doc_residence_permit", "doc_id_card")):
             raise ValidationError("請至少勾選一種紙本檢附證件。 / Select at least one document you will attach.")
         return cleaned
 

@@ -236,7 +236,7 @@
 </section>
 
 <section class="dashboard-view" data-dashboard-panel="name-correction">
-  <div class="view-heading"><span>NAME CORRECTION</span><h2>姓名更正 <small>Name correction</small></h2><p>設定老師可提交姓名更正申請的時間，並查看老師送出的申請資料。收到紙本與證件後，請依證件到 Django Admin 修改使用者與名冊的姓名。<br>Set when tutors may submit name correction requests and review what they submitted. Once the signed paper form and documents arrive, correct the user and roster names in Django Admin.</p></div>
+  <div class="view-heading"><span>NAME CORRECTION</span><h2>姓名更正 <small>Name correction</small></h2><p>設定使用者可提交姓名更正申請的時間，並查看使用者送出的申請資料。收到紙本與證件後，請依證件到 Django Admin 修改使用者與名冊的姓名。<br>Set when users may submit name correction requests and review what they submitted. Once the signed paper form and documents arrive, correct the user and roster names in Django Admin.</p></div>
   <section class="panel">
     <div class="panel-heading"><div><span class="eyebrow">PERIOD</span><h2>申請開放時間 <small>Application period</small></h2></div>
       <span class="status-badge {% if name_correction_setting and name_correction_setting.is_open %}status-approved{% else %}status-rejected{% endif %}">{% if name_correction_setting and name_correction_setting.is_open %}開放中 / Open{% else %}未開放 / Closed{% endif %}</span></div>
@@ -248,20 +248,31 @@
     {% if not name_correction_setting %}<p class="name-correction-window">尚未設定開放時間，老師端目前顯示「未開放」。<br><small>No window is set yet; tutors currently see "not open".</small></p>{% endif %}
   </section>
   <section class="panel">
-    <div class="panel-heading"><div><span class="eyebrow">SUBMISSIONS</span><h2>老師送出的申請 <small>Submitted requests</small></h2></div><span class="result-count">{{ name_correction_page.paginator.count }} 筆 / entries</span></div>
+    <div class="panel-heading"><div><span class="eyebrow">SUBMISSIONS</span><h2>使用者送出的申請 <small>Submitted requests</small></h2></div><span class="result-count">{{ name_correction_page.paginator.count }} 位使用者 / users</span></div>
     {% if name_correction_page.paginator.count %}
-      <div class="table-wrap"><table>
-        <thead><tr><th>提交時間 <small>Submitted</small></th><th>學號 <small>ID</small></th><th>更正內容 <small>Correction</small></th><th>聯絡 Email <small>Contact</small></th><th>檢附證件 <small>Documents</small></th></tr></thead>
-        <tbody>{% for item in name_correction_page %}
-          <tr><td>{{ item.created_at|date:"Y-m-d H:i" }}</td>
-          <td><a href="{% url 'accounts:admin_user_profile' item.user_id %}">{{ item.student_id }}</a></td>
-          <td class="name-correction-change-cell">{% if item.correct_zh %}<span class="name-correction-change">中文：{{ item.original_name_zh|default:"—" }} → <strong>{{ item.corrected_name_zh }}</strong></span>{% endif %}{% if item.correct_en %}<span class="name-correction-change">English: {{ item.original_name_en|default:"—" }} → <strong>{{ item.corrected_name_en }}</strong></span>{% endif %}</td>
-          <td>{{ item.contact_email|default:"—" }}</td>
-          <td>{{ item.document_labels|join:"、" }}</td></tr>
-        {% endfor %}</tbody>
-      </table></div>
+      <p class="name-correction-window">每位使用者一列，顯示最新一筆；點開可看該使用者送出的全部筆數。重新送出時以最新一筆為準，較舊的標示為「已被新申請取代」。<br><small>One row per user with the latest request; expand to see all of their submissions. Only the latest request counts.</small></p>
+      <div class="name-correction-people">
+        {% for person in name_correction_page %}
+        <details class="name-correction-person">
+          <summary>
+            <span class="name-correction-person-who"><a href="{% url 'accounts:admin_user_profile' person.user.pk %}">{{ person.user.username }}</a><strong>{{ person.user.bilingual_name }}</strong></span>
+            <span class="name-correction-person-latest">{% with item=person.latest %}{% if item.correct_zh %}<span class="name-correction-change">中文：{{ item.original_name_zh|default:"—" }} → <strong>{{ item.corrected_name_zh }}</strong></span>{% endif %}{% if item.correct_en %}<span class="name-correction-change">English: {{ item.original_name_en|default:"—" }} → <strong>{{ item.corrected_name_en }}</strong></span>{% endif %}{% endwith %}</span>
+            <span class="name-correction-person-meta"><time>{{ person.latest.created_at|date:"Y-m-d H:i" }}</time><em class="status-badge{% if person.total > 1 %} status-pending{% endif %}">共 {{ person.total }} 筆 / {{ person.total }} request{{ person.total|pluralize }}</em></span>
+          </summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th>提交時間 <small>Submitted</small></th><th>更正內容 <small>Correction</small></th><th>聯絡 Email <small>Contact</small></th><th>檢附證件 <small>Documents</small></th></tr></thead>
+            <tbody>{% for item in person.items %}
+              <tr{% if not item.is_latest %} class="name-correction-superseded"{% endif %}><td>{{ item.created_at|date:"Y-m-d H:i" }}{% if item.is_latest %}<em class="status-badge status-approved">有效 Current</em>{% else %}<em class="status-badge">已被新申請取代 Superseded</em>{% endif %}</td>
+              <td class="name-correction-change-cell">{% if item.correct_zh %}<span class="name-correction-change">中文：{{ item.original_name_zh|default:"—" }} → <strong>{{ item.corrected_name_zh }}</strong></span>{% endif %}{% if item.correct_en %}<span class="name-correction-change">English: {{ item.original_name_en|default:"—" }} → <strong>{{ item.corrected_name_en }}</strong></span>{% endif %}</td>
+              <td>{{ item.contact_email|default:"—" }}</td>
+              <td>{{ item.document_labels|join:"、" }}</td></tr>
+            {% endfor %}</tbody>
+          </table></div>
+        </details>
+        {% endfor %}
+      </div>
       {% if name_correction_page.paginator.num_pages > 1 %}<nav class="simple-pagination" data-page-param="name_correction_page" data-page-current="{{ name_correction_page.number }}" data-page-total="{{ name_correction_page.paginator.num_pages }}" aria-label="姓名更正申請分頁 / Name correction pages">{% if name_correction_page.has_previous %}<a href="?name_correction_page={{ name_correction_page.previous_page_number }}#name-correction">← 上一頁 / Previous</a>{% endif %}<span>{{ name_correction_page.number }} / {{ name_correction_page.paginator.num_pages }}</span>{% if name_correction_page.has_next %}<a href="?name_correction_page={{ name_correction_page.next_page_number }}#name-correction">下一頁 / Next →</a>{% endif %}</nav>{% endif %}
-    {% else %}<div class="empty-state">目前沒有老師送出姓名更正申請。 / No name correction requests yet.</div>{% endif %}
+    {% else %}<div class="empty-state">目前沒有使用者送出姓名更正申請。 / No name correction requests yet.</div>{% endif %}
   </section>
 </section>
 
