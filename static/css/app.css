@@ -7334,3 +7334,8 @@ td small {
 @media (max-width: 900px) { .sidebar-group-label { display: none; } }
 .review-status-group.is-empty, .schedule-group.is-empty { opacity: 0.62; }
 .review-status-group.is-empty:hover, .schedule-group.is-empty:hover, .review-status-group.is-empty[open], .schedule-group.is-empty[open] { opacity: 1; }
+/* 2026-12-30 證明下載:資料範圍不再包卡片,左欄放欄位、右欄放「明細欄位」卡片;學生沒有明細欄位時欄位撐滿。 */
+.certificate-period-grid.is-wide { grid-column: 1 / -1; }
+.certificate-detail-card .certificate-detail-fields { margin-top: 0; padding: 0; border: 0; background: none; }
+.certificate-detail-fields label.is-disabled { opacity: 0.45; cursor: not-allowed; background: #f1f3f5; }
+.certificate-detail-fields label.is-disabled input { cursor: not-allowed; }

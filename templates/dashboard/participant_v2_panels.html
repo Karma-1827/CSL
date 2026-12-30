@@ -214,29 +214,21 @@
     <div class="panel-heading hours-simple-heading hours-download-heading"><div><span class="eyebrow">DOWNLOAD CENTER</span><h2>下載專區 <small>Download center</small></h2></div><div class="info-popover-wrap"><button class="info-popover-button" type="button" aria-label="下載說明 / Download information" aria-expanded="false" data-info-toggle>?</button><div class="info-popover" hidden data-info-popover><strong>下載說明 / Download information</strong><p>依學期或日期範圍下載有效時數紀錄。<br>Download verified hours by semester or date range.</p><p>學期結束三天後開放下載；過去學期可隨時下載。自訂日期不得包含尚未開放下載的學期。</p><small>Downloads open three days after semester end. Custom ranges cannot include unavailable semesters.</small></div></div></div>
     <div class="download-zone-body download-zone-simple">
       <form class="hours-download-form certificate-download-form" action="{% url 'tutoring:download_hours' %}" method="post">{% csrf_token %}
-        <section class="certificate-option-card">
-          <div class="certificate-option-heading"><span>1</span><div><strong>選擇資料範圍</strong><small>Select period</small></div></div>
-          <div class="certificate-period-grid">
-            {% if hours_download_form.program %}<label>{{ hours_download_form.program.label }}{{ hours_download_form.program }}</label>{% endif %}
-            <label>{{ hours_download_form.mode.label }}{{ hours_download_form.mode }}</label>
-            <label>{{ hours_download_form.semester.label }}{{ hours_download_form.semester }}</label>
-            <label>{{ hours_download_form.starts_on.label }}{{ hours_download_form.starts_on }}</label>
-            <label>{{ hours_download_form.ends_on.label }}{{ hours_download_form.ends_on }}</label>
-            <label>{{ hours_download_form.language.label }}{{ hours_download_form.language }}</label>
+        <div class="certificate-period-grid{% if not hours_download_form.detail_fields %} is-wide{% endif %}">
+          {% if hours_download_form.program %}<label>{{ hours_download_form.program.label }}{{ hours_download_form.program }}</label>{% endif %}
+          <label>{{ hours_download_form.mode.label }}{{ hours_download_form.mode }}</label>
+          <label>{{ hours_download_form.semester.label }}{{ hours_download_form.semester }}</label>
+          <label>{{ hours_download_form.starts_on.label }}{{ hours_download_form.starts_on }}</label>
+          <label>{{ hours_download_form.ends_on.label }}{{ hours_download_form.ends_on }}</label>
+          <label>{{ hours_download_form.language.label }}{{ hours_download_form.language }}</label>
+        </div>
+        {% if hours_download_form.detail_fields %}
+        <section class="certificate-option-card certificate-detail-card">
+          <div class="certificate-detail-fields" data-certificate-detail-fields>
+            <strong>明細欄位 <small>Detail fields</small></strong>
+            <p>證明第 2 頁起的時數明細要顯示哪些欄位（依「日期、學生國籍、學生程度、時數」的固定順序）。<br>Choose the columns shown in the hours detail pages (page 2 onward).</p>
+            <div>{% for checkbox in hours_download_form.detail_fields %}<label>{{ checkbox.tag }}<span class="certificate-field-label">{% if checkbox.data.value == "date" %}<strong>日期</strong><small>Date</small>{% elif checkbox.data.value == "nationality" %}<strong>學生國籍</strong><small>Student nationality</small>{% elif checkbox.data.value == "level" %}<strong>學生程度</strong><small>Student level</small>{% elif checkbox.data.value == "hours" %}<strong>時數</strong><small>Hours</small>{% endif %}</span></label>{% endfor %}</div>
           </div>
-        </section>
-        {% if hours_download_form.version %}
-        <section class="certificate-option-card certificate-version-card">
-          <div class="certificate-option-heading"><span>2</span><div><strong>選擇證明版本</strong><small>Certificate version</small></div></div>
-          <div class="certificate-version-options">{% for radio in hours_download_form.version %}<label>{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>{% endfor %}</div>
-          <div class="certificate-summary-note" data-certificate-summary-note>
-            <span aria-hidden="true">✓</span>
-            <div>
-              <strong>摘要版將呈現基本證明資訊與有效總時數</strong>
-              <small>The summary includes essential certificate details and total verified hours.</small>
-            </div>
-          </div>
-          <div class="certificate-detail-fields" data-certificate-detail-fields hidden><strong>詳細版顯示欄位 <small>Detailed fields</small></strong><p>欄位將依「日期、學生國籍、學生程度、時數」的固定順序呈現。</p><div>{% for checkbox in hours_download_form.detail_fields %}<label>{{ checkbox.tag }}<span class="certificate-field-label">{% if checkbox.data.value == "date" %}<strong>日期</strong><small>Date</small>{% elif checkbox.data.value == "nationality" %}<strong>學生國籍</strong><small>Student nationality</small>{% elif checkbox.data.value == "level" %}<strong>學生程度</strong><small>Student level</small>{% elif checkbox.data.value == "hours" %}<strong>時數</strong><small>Hours</small>{% endif %}</span></label>{% endfor %}</div></div>
         </section>
         {% endif %}
         <div class="certificate-submit-row">

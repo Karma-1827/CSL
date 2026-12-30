@@ -258,27 +258,20 @@
     updateSelectedFieldCount();
   }
 
+  // 證明下載:馬里蘭老師版明細不列「學生程度」,該欄位變灰、取消勾選且不能選(伺服器端另會忽略)。
   document.querySelectorAll(".certificate-download-form").forEach((form) => {
-    const versionRadios = Array.from(form.querySelectorAll('input[name="version"]'));
-    const detailFields = form.querySelector("[data-certificate-detail-fields]");
-    const summaryNote = form.querySelector("[data-certificate-summary-note]");
-    const updateCertificateVersion = () => {
-      const version = versionRadios.find((item) => item.checked)?.value || "summary";
-      if (detailFields) detailFields.hidden = version !== "detailed";
-      if (summaryNote) summaryNote.hidden = version === "detailed";
-    };
-    versionRadios.forEach((radio) => radio.addEventListener("change", updateCertificateVersion));
-    updateCertificateVersion();
-    // 馬里蘭老師版明細不列「學生程度」:選到馬里蘭時隱藏並取消勾選該欄位(伺服器端另會忽略)。
     const programSelect = form.querySelector('select[name="program"]');
     const levelCheckbox = form.querySelector('input[name="detail_fields"][value="level"]');
     const updateLevelField = () => {
       if (!programSelect || !levelCheckbox) return;
-      const code = programSelect.selectedOptions[0]?.dataset.programCode;
-      const hide = code === "MARYLAND";
-      if (hide) levelCheckbox.checked = false;
+      const locked = programSelect.selectedOptions[0]?.dataset.programCode === "MARYLAND";
+      if (locked) levelCheckbox.checked = false;
+      levelCheckbox.disabled = locked;
       const holder = levelCheckbox.closest("label");
-      if (holder) holder.hidden = hide;
+      if (holder) {
+        holder.classList.toggle("is-disabled", locked);
+        holder.title = locked ? "馬里蘭計畫的明細不列學生程度 / Not shown for the Maryland program" : "";
+      }
     };
     programSelect?.addEventListener("change", updateLevelField);
     updateLevelField();

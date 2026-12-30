@@ -204,7 +204,36 @@ def _draw_spread_title(pdf_canvas, title, font, baseline_y, page_width, is_zh, s
         x += width + space_width + spacing
 
 
-def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, language="zh"):
+DEFAULT_DETAIL_FIELDS = ("date", "nationality", "level", "hours")
+
+
+def build_hours_pdf(data, *, version="summary", detail_fields=DEFAULT_DETAIL_FIELDS, program=None, language="zh"):
+    """證明 PDF 入口。
+
+    version="combined"(老師版,2026-12-30):第 1 頁摘要、第 2 頁起為時數明細(欄位固定);
+    version="summary":只有摘要一頁(學生版);"detailed":只有明細(僅供測試與舊呼叫)。
+    """
+    if version != "combined":
+        return _build_certificate_pdf(data, version=version, detail_fields=detail_fields, program=program, language=language)
+    from pypdf import PdfReader, PdfWriter
+
+    summary = _build_certificate_pdf(
+        data, version="summary", detail_fields=detail_fields, program=program, language=language, restrict=False,
+    )
+    detailed = _build_certificate_pdf(
+        data, version="detailed", detail_fields=detail_fields, program=program, language=language,
+        page_offset=1, restrict=False,
+    )
+    writer = PdfWriter()
+    for blob in (summary, detailed):
+        for page in PdfReader(BytesIO(blob)).pages:
+            writer.add_page(page)
+    output = BytesIO()
+    writer.write(output)
+    return _restrict_copy_and_selection(output.getvalue())
+
+
+def _build_certificate_pdf(data, *, version, detail_fields, program, language, page_offset=0, restrict=True):
     """Overlay a formal certificate onto the department-provided PDF template.
 
     `language` selects a monolingual certificate ("zh" or "en") — see
@@ -754,12 +783,12 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
             )
             if is_zh:
                 page_number_text = (
-                    f"第 {page_index} 頁，共 {total_pages} 頁 / "
-                    f'<font name="{english_bold_font_name}">Page {page_index} of {total_pages}</font>'
+                    f"第 {page_index + page_offset} 頁，共 {total_pages + page_offset} 頁 / "
+                    f'<font name="{english_bold_font_name}">Page {page_index + page_offset} of {total_pages + page_offset}</font>'
                 )
             else:
                 page_number_text = (
-                    f'<font name="{english_bold_font_name}">Page {page_index} of {total_pages}</font>'
+                    f'<font name="{english_bold_font_name}">Page {page_index + page_offset} of {total_pages + page_offset}</font>'
                 )
             page_number = Paragraph(page_number_text, page_number_style)
             page_number.wrap(280, 16)
@@ -844,7 +873,7 @@ def build_hours_pdf(data, *, version="summary", detail_fields=(), program=None, 
         writer.add_page(page)
     output = BytesIO()
     writer.write(output)
-    return _restrict_copy_and_selection(output.getvalue())
+    return _restrict_copy_and_selection(output.getvalue()) if restrict else output.getvalue()
 
 
 EXPORT_COLUMNS = (

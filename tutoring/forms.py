@@ -395,7 +395,6 @@ class ProgramCodeSelect(forms.Select):
 
 class HoursDownloadForm(forms.Form):
     MODE_CHOICES = (("semester", "選擇學期 / Semester"), ("range", "自訂日期 / Date range"))
-    VERSION_CHOICES = (("summary", "摘要版 / Summary"), ("detailed", "詳細版 / Detailed"))
     DETAIL_FIELD_CHOICES = (
         ("date", "日期 / Date"),
         ("nationality", "學生國籍 / Student nationality"),
@@ -419,14 +418,8 @@ class HoursDownloadForm(forms.Form):
         initial="zh",
         widget=forms.Select,
     )
-    version = forms.ChoiceField(
-        label="證明版本 / Certificate version",
-        choices=VERSION_CHOICES,
-        initial="summary",
-        widget=forms.RadioSelect,
-    )
     detail_fields = forms.MultipleChoiceField(
-        label="詳細版顯示欄位 / Detailed fields",
+        label="明細欄位 / Detail fields",
         choices=DETAIL_FIELD_CHOICES,
         initial=["date", "nationality", "level", "hours"],
         required=False,
@@ -457,12 +450,9 @@ class HoursDownloadForm(forms.Form):
             self.fields["program"].required = False
         else:
             del self.fields["program"]
-        # 學生一律只用摘要版(2026-12-24 使用者要求):不提供版本與欄位選項,伺服器端也忽略送來的值。
-        self.summary_only = bool(user and user.role == Role.TUTEE)
-        if self.summary_only:
-            del self.fields["version"]
+        # 學生只有一頁摘要,沒有明細頁,不提供明細欄位;老師可勾選明細頁要顯示的欄位(2026-12-30)。
+        if user and user.role == Role.TUTEE:
             del self.fields["detail_fields"]
-
     def _certificate_program(self, cleaned):
         """證明所屬的合作計畫:老師看所選計畫,學生固定用自己名冊的計畫。"""
         if self.user and self.user.role == Role.TUTOR:
@@ -472,9 +462,6 @@ class HoursDownloadForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
-        if self.summary_only:
-            cleaned["version"] = "summary"
-            cleaned["detail_fields"] = []
         program = self._certificate_program(cleaned)
         mode = cleaned.get("mode")
         if mode == "semester":
@@ -508,8 +495,8 @@ class HoursDownloadForm(forms.Form):
                         "ends_on",
                         f"日期範圍包含尚未開放下載的學期：{names}。 / The range includes unavailable semesters.",
                     )
-        if cleaned.get("version") == "detailed" and not cleaned.get("detail_fields"):
-            self.add_error("detail_fields", "詳細版請至少選擇一個欄位。 / Select at least one detailed field.")
+        if "detail_fields" in self.fields and not cleaned.get("detail_fields"):
+            self.add_error("detail_fields", "請至少選擇一個明細欄位。 / Select at least one detail field.")
         return cleaned
 
 

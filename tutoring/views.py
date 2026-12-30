@@ -26,6 +26,7 @@ from .reporting import (
     build_excel_xlsx,
     build_export_csv,
     build_export_pdf,
+    DEFAULT_DETAIL_FIELDS,
     build_hours_pdf,
     hour_report_data,
     normalize_export_fields,
@@ -283,11 +284,13 @@ def download_hours(request):
         request.user, form.cleaned_data["starts_on"], form.cleaned_data["ends_on"],
         program=form.cleaned_data.get("program"),
     )
+    # 學生只有一頁摘要;老師第 1 頁摘要、第 2 頁起為時數明細(2026-12-30)。
+    certificate_version = "summary" if request.user.role == Role.TUTEE else "combined"
     try:
         content = build_hours_pdf(
             data,
-            version=form.cleaned_data["version"],
-            detail_fields=form.cleaned_data.get("detail_fields", []),
+            version=certificate_version,
+            detail_fields=form.cleaned_data.get("detail_fields") or DEFAULT_DETAIL_FIELDS,
             program=form.cleaned_data.get("program"),
             language=form.cleaned_data["language"],
         )
@@ -307,7 +310,7 @@ def download_hours(request):
         description="預覽輔導時數紀錄 / Hours record previewed" if is_preview else "下載輔導時數紀錄 / Hours record downloaded",
         metadata={
             "starts_on": str(data["starts_on"]), "ends_on": str(data["ends_on"]),
-            "hours": str(data["total"]), "version": form.cleaned_data["version"],
+            "hours": str(data["total"]), "version": certificate_version,
             "detail_fields": form.cleaned_data.get("detail_fields", []),
             "language": form.cleaned_data["language"],
         },

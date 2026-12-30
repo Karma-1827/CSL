@@ -5018,14 +5018,41 @@ class V2FeatureTests(TestCase):
         self.assertEqual(self.semester.makeup_deadline_at.date(), self.semester.ends_on + timedelta(days=1))
         self.assertEqual(self.semester.hours_download_at.date(), self.semester.ends_on + timedelta(days=3))
 
-    def test_detailed_certificate_requires_at_least_one_field(self):
+    def test_tutor_certificate_is_summary_page_plus_detail_pages_and_form_has_no_version(self):
+        from pypdf import PdfReader
+
+        form = HoursDownloadForm(user=self.tutor)
+        self.assertNotIn("version", form.fields)
+        self.assertIn("detail_fields", form.fields)
         today = timezone.localdate()
-        form = HoursDownloadForm({
-            "mode": "range", "starts_on": today - timedelta(days=200),
-            "ends_on": today - timedelta(days=190), "version": "detailed",
-        })
+        data = {
+            "user": self.tutor, "starts_on": today - timedelta(days=30), "ends_on": today,
+            "sections": [], "total": 0, "generated_at": timezone.now(),
+        }
+        combined = build_hours_pdf(data, version="combined", program=self.ntnu_program)
+        reader = PdfReader(BytesIO(combined))
+        self.assertEqual(len(reader.pages), 2)
+        self.assertNotIn("輔導時數明細", "".join(reader.pages[0].extract_text().split()))
+        self.assertIn("輔導時數明細", "".join(reader.pages[1].extract_text().split()))
+        self.assertIn("2頁", "".join(reader.pages[1].extract_text().split()))
+
+    def test_tutor_must_pick_at_least_one_detail_field_and_choice_controls_columns(self):
+        from pypdf import PdfReader
+
+        today = timezone.localdate()
+        base = {"mode": "range", "starts_on": today - timedelta(days=200), "ends_on": today - timedelta(days=190), "language": "en"}
+        form = HoursDownloadForm(base, user=self.tutor)
         self.assertFalse(form.is_valid())
         self.assertIn("detail_fields", form.errors)
+        data = {
+            "user": self.tutor, "starts_on": today - timedelta(days=30), "ends_on": today,
+            "sections": [], "total": 0, "generated_at": timezone.now(),
+        }
+        content = build_hours_pdf(data, version="combined", detail_fields=["date", "hours"], program=self.ntnu_program, language="en")
+        text = PdfReader(BytesIO(content)).pages[1].extract_text()
+        self.assertIn("Date", text)
+        self.assertIn("Hours", text)
+        self.assertNotIn("Nationality", text)
 
     def test_summary_and_detailed_certificate_use_pdf_template(self):
         from pypdf import PdfReader
@@ -5093,7 +5120,7 @@ class PartnerProgramCertificateTests(TestCase):
         self.assertTrue(maryland_open.is_hours_downloadable)
 
         def form(**data):
-            return HoursDownloadForm({"language": "zh", "version": "summary", **data}, user=self.tutor)
+            return HoursDownloadForm({"language": "zh", "version": "summary", "detail_fields": ["date", "nationality", "level", "hours"], **data}, user=self.tutor)
 
         bad = form(mode="semester", semester=maryland_open.pk)
         self.assertFalse(bad.is_valid())
@@ -5201,7 +5228,7 @@ class PartnerProgramCertificateTests(TestCase):
         self.assertTrue(form.fields["program"].disabled)
         bound = HoursDownloadForm(
             {"mode": "range", "starts_on": today - timedelta(days=10), "ends_on": today,
-             "version": "summary", "language": "zh", "program": self.maryland_program.pk},
+             "version": "summary", "detail_fields": ["date", "nationality", "level", "hours"], "language": "zh", "program": self.maryland_program.pk},
             user=self.tutor,
         )
         self.assertTrue(bound.is_valid(), bound.errors)
@@ -5214,7 +5241,7 @@ class PartnerProgramCertificateTests(TestCase):
             reverse("tutoring:download_hours"),
             {
                 "mode": "range", "starts_on": today - timedelta(days=10), "ends_on": today,
-                "version": "summary", "program": self.ntnu_program.pk, "language": "zh",
+                "version": "summary", "detail_fields": ["date", "nationality", "level", "hours"], "program": self.ntnu_program.pk, "language": "zh",
             },
         )
         self.assertEqual(response.status_code, 200)
@@ -5228,7 +5255,7 @@ class PartnerProgramCertificateTests(TestCase):
             reverse("tutoring:download_hours"),
             {
                 "mode": "range", "starts_on": today - timedelta(days=10), "ends_on": today,
-                "version": "summary", "program": self.ntnu_program.pk, "intent": "preview", "language": "zh",
+                "version": "summary", "detail_fields": ["date", "nationality", "level", "hours"], "program": self.ntnu_program.pk, "intent": "preview", "language": "zh",
             },
         )
         self.assertEqual(response.status_code, 200)
@@ -5245,7 +5272,7 @@ class PartnerProgramCertificateTests(TestCase):
             reverse("tutoring:download_hours"),
             {
                 "mode": "range", "starts_on": today - timedelta(days=10), "ends_on": today,
-                "version": "summary", "language": "zh",
+                "version": "summary", "detail_fields": ["date", "nationality", "level", "hours"], "language": "zh",
             },
         )
         self.assertEqual(response.status_code, 200)
@@ -5351,7 +5378,7 @@ class PartnerProgramCertificateTests(TestCase):
             reverse("tutoring:download_hours"),
             {
                 "mode": "range", "starts_on": today - timedelta(days=10), "ends_on": today,
-                "version": "summary", "program": self.maryland_program.pk, "language": "zh",
+                "version": "summary", "detail_fields": ["date", "nationality", "level", "hours"], "program": self.maryland_program.pk, "language": "zh",
             },
         )
         self.assertEqual(response.status_code, 200)
@@ -5405,7 +5432,7 @@ class PartnerProgramCertificateTests(TestCase):
             reverse("tutoring:download_hours"),
             {
                 "mode": "range", "starts_on": today - timedelta(days=20), "ends_on": today,
-                "version": "summary", "program": self.ntnu_program.pk, "language": "zh",
+                "version": "summary", "detail_fields": ["date", "nationality", "level", "hours"], "program": self.ntnu_program.pk, "language": "zh",
             },
         )
         self.assertEqual(response.status_code, 200)
@@ -5448,7 +5475,7 @@ class PartnerProgramCertificateTests(TestCase):
             reverse("tutoring:download_hours"),
             {
                 "mode": "range", "starts_on": today - timedelta(days=20), "ends_on": today,
-                "version": "summary", "program": self.ntnu_program.pk, "language": "zh",
+                "version": "summary", "detail_fields": ["date", "nationality", "level", "hours"], "program": self.ntnu_program.pk, "language": "zh",
             },
         )
         self.assertEqual(response.status_code, 200)
@@ -5490,7 +5517,7 @@ class PartnerProgramCertificateTests(TestCase):
             reverse("tutoring:download_hours"),
             {
                 "mode": "range", "starts_on": today - timedelta(days=10), "ends_on": today,
-                "version": "summary", "program": self.ntnu_program.pk, "language": "en",
+                "version": "summary", "detail_fields": ["date", "nationality", "level", "hours"], "program": self.ntnu_program.pk, "language": "en",
             },
         )
         self.assertEqual(response.status_code, 200)
@@ -5805,9 +5832,13 @@ class PartnerProgramCertificateTests(TestCase):
             },
         )
         self.assertEqual(response.status_code, 200)
-        text = PdfReader(BytesIO(response.content)).pages[0].extract_text()
+        pages = PdfReader(BytesIO(response.content)).pages
+        # 老師:第 1 頁摘要、第 2 頁起為明細(2026-12-30),頁碼接續摘要頁。
+        self.assertGreaterEqual(len(pages), 2)
+        self.assertNotIn("Hours Detail", pages[0].extract_text())
+        text = pages[1].extract_text()
         self.assertIn("Hours Detail", text)
-        self.assertIn("Page 1 of 1", text)
+        self.assertIn("Page 2 of 2", text)
         self.assertIn("Nationality", text)
         self.assertIn("Chinese level", text)
         self.assertNotIn("輔導時數明細", text)
