@@ -699,6 +699,7 @@ Git 僅同步程式碼、migration、template、static source、部署範本及�
 - **2026-12-28(第一百九十二次)**:操作者 Claude Code(依使用者指示)。`d31d3ea`→`9e558a2`:UI 微調(第二批)——課程審核與我的課表沒有資料的區塊預設收合並變淡;側邊欄英文副標、提示框、統計卡連結、配對概況標籤、登入頁「顯示」按鈕字級提升至約 12px;配對概況三張小卡標籤改為中英兩行並縮短;管理員側邊欄加分組標題(順序不變,手機版隱藏);未設定學期改為右上角淡色小字。僅樣式與樣板,無 migration。710 項測試通過。臨時 sudo 依使用者規則維持開啟。
 - **2026-12-28(第一百九十三次)**:操作者 Claude Code(依使用者指示)。`8fc8b4e`→`77ea198`:UI 微調(第三批)——課程審核與課表區塊的筆數徽章有資料時深紅底白字、0 筆淡灰,區塊英文小字放大;手機版頂端選單加左右捲動陰影。僅樣式,無 migration。710 項測試通過。臨時 sudo 依使用者規則維持開啟。
 - **2026-12-30(第一百九十四次)**:操作者 Claude Code(依使用者指示)。`77ea198`→`f431466`:時數證明改版——老師版第 1 頁摘要、第 2 頁起時數明細(頁碼接續),學生版只有一頁摘要;下載專區拿掉「選擇證明版本」,新增「明細欄位」勾選(至少一項,馬里蘭老師的學生程度灰色不可選);資料範圍不再包卡片。無 migration。711 項測試通過。臨時 sudo 依使用者規則維持開啟。
+- **2026-12-31(第一百九十五次)**:操作者 Claude Code(依使用者指示「可以部署」)。`f431466`→`6464335`:時數證明新版版面——新底圖 `csl_template_v2.pdf` 與系名 logo、新渲染器 `tutoring/certificate_pdf.py`(師大外籍生/馬里蘭、老師/學生、中英文皆適用),英文採 Helvetica Neue Condensed Bold,摘要頁含主任簽名與系戳,明細頁標題改「輔導時數 / Tutoring Hours」,姓名過長時在資訊卡換行。**主任簽名檔 `assets/certificates/director_signature.png`(不進版控)已另以 scp 放到正式站 `/opt/mpts/assets/certificates/`**(擁有者 mpts、640)。無 migration(`migrate --plan` 為空)。部署前備份 `/var/backups/mpts/20261231-003801`。`collectstatic` 0 copied。驗收:gunicorn/timer active、`nginx -t` 通過、首頁與 `/system-admin/login/` 200;`CLAUDE.md` checkout 權限問題照例以 `sudo -n -u mpts git checkout -- CLAUDE.md` 處理。測試 711 項中 1 項因午夜 UTC/台北日期差失敗(解除配對頁日期比對),其餘通過。證明下載於 2027/01/11 00:00 才對老師開放,**尚未以正式資料實際產出 PDF 驗收**。臨時 sudo 依使用者規則維持開啟。
 
 ## 12. 封測結束資料清理紀錄
 
