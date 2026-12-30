@@ -5032,8 +5032,8 @@ class V2FeatureTests(TestCase):
         combined = build_hours_pdf(data, version="combined", program=self.ntnu_program)
         reader = PdfReader(BytesIO(combined))
         self.assertEqual(len(reader.pages), 2)
-        self.assertNotIn("輔導時數明細", "".join(reader.pages[0].extract_text().split()))
-        self.assertIn("輔導時數明細", "".join(reader.pages[1].extract_text().split()))
+        self.assertNotIn("輔導時數", "".join(reader.pages[0].extract_text().split()))
+        self.assertIn("輔導時數", "".join(reader.pages[1].extract_text().split()))
         self.assertIn("2頁", "".join(reader.pages[1].extract_text().split()))
 
     def test_tutor_must_pick_at_least_one_detail_field_and_choice_controls_columns(self):
@@ -5317,14 +5317,16 @@ class PartnerProgramCertificateTests(TestCase):
         }
         content = build_hours_pdf(data, version="summary", program=self.ntnu_program)
         extracted = PdfReader(BytesIO(content)).pages[0].extract_text()
-        compact_text = extracted.replace(" ", "")
-        self.assertIn("民國115年7月", compact_text)
+        compact_text = "".join(extracted.split())
+        # 新版摘要(2026-12-30)期間固定寫成「於中華民國…至…止」,不再有「7月-7月」這種月份區間。
+        self.assertIn("於中華民國115年07月1日", compact_text)
+        self.assertIn("至115年07月31日止", compact_text)
         self.assertNotIn("7月-7月", compact_text)
-        self.assertIn("本系碩士班學生\nPP-TUTOR\n(學號：PP-TUTOR)\n", compact_text)
-        self.assertNotIn("學號：PP-TUTOR\n）", compact_text)
+        self.assertIn("茲證明", compact_text)
+        self.assertNotIn("學號", compact_text)  # 2026-12-30:摘要頁不再放學號,學號在明細頁
 
     def test_maryland_tutor_detailed_table_has_exchange_label_and_no_level_column(self):
-        """2026-12-24(使用者要求):馬里蘭老師詳細版標題為「語言交換時數明細」,且不列「學生程度」。"""
+        """2026-12-24(使用者要求):馬里蘭老師的明細不列「學生程度」(新版標題統一為「輔導時數」)。"""
         from pypdf import PdfReader
 
         data = {
@@ -5336,8 +5338,7 @@ class PartnerProgramCertificateTests(TestCase):
             program=self.maryland_program, language="zh",
         )
         text = "".join(PdfReader(BytesIO(content)).pages[0].extract_text().split())
-        self.assertIn("語言交換時數明細", text)
-        self.assertNotIn("輔導時數明細", text)
+        self.assertIn("輔導時數", text)
         self.assertNotIn("學生程度", text)
         self.assertIn("學生國籍", text)
         ntnu = build_hours_pdf(
@@ -5345,7 +5346,7 @@ class PartnerProgramCertificateTests(TestCase):
             program=self.ntnu_program, language="zh",
         )
         ntnu_text = "".join(PdfReader(BytesIO(ntnu)).pages[0].extract_text().split())
-        self.assertIn("輔導時數明細", ntnu_text)
+        self.assertIn("輔導時數", ntnu_text)
         self.assertIn("學生程度", ntnu_text)
 
     def test_tutor_can_download_maryland_certificate_now_that_template_is_shared(self):
@@ -5549,10 +5550,10 @@ class PartnerProgramCertificateTests(TestCase):
             "generated_at": datetime.fromisoformat("2026-08-10T16:30:00+00:00"),
         }
         content = build_hours_pdf(data, version="summary", program=self.ntnu_program, language="zh")
-        compact_text = PdfReader(BytesIO(content)).pages[0].extract_text().replace(" ", "").replace("\n", "")
-        self.assertIn("中華民國115年8月11日", compact_text)
+        compact_text = "".join(PdfReader(BytesIO(content)).pages[0].extract_text().split())
+        self.assertIn("中華民國115年08月11日", compact_text)
 
-    def test_detailed_certificate_reserves_footer_after_six_rows(self):
+    def test_detailed_certificate_paginates_every_ten_rows(self):
         from pypdf import PdfReader
 
         session = ClassSession.objects.filter(pairing=self.pairing).first()
@@ -5565,8 +5566,8 @@ class PartnerProgramCertificateTests(TestCase):
         }
         data = {
             "user": self.tutor, "starts_on": date(2026, 7, 1), "ends_on": date(2026, 8, 31),
-            "sections": [{"semester": self.semester, "rows": [detail_row] * 7, "subtotal": 7}],
-            "total": 7, "generated_at": timezone.now(),
+            "sections": [{"semester": self.semester, "rows": [detail_row] * 11, "subtotal": 11}],
+            "total": 11, "generated_at": timezone.now(),
         }
         content = build_hours_pdf(
             data, version="detailed", detail_fields=("date", "nationality", "level", "hours"),
@@ -5586,16 +5587,10 @@ class PartnerProgramCertificateTests(TestCase):
         page = reader.pages[0]
         font_names = {str(font.get_object().get("/BaseFont")) for font in page["/Resources"]["/Font"].values()}
         private_font_dir = Path(settings.BASE_DIR) / "assets/fonts"
-        if (private_font_dir / "DFLiSongStd-W3.ttf").exists():
-            self.assertTrue(any("DFLiSongStd-W3" in name for name in font_names))
-        if (private_font_dir / "Helvetica Neue Condensed Bold.ttf").exists():
-            self.assertTrue(any("HelveticaNeue-CondensedBold" in name for name in font_names))
-        stamp_path = Path(settings.BASE_DIR) / "assets/certificates/CSL stamp.png"
-        if stamp_path.exists():
-            template_reader = PdfReader(
-                Path(settings.BASE_DIR) / "tutoring/resources/certificate_templates/csl_template.pdf"
-            )
-            self.assertEqual(len(page.images), len(template_reader.pages[0].images) + 1)
+        if (private_font_dir / "DFLiSongStd-W7.ttf").exists():
+            self.assertTrue(any("DFLiSongStd-W7" in name for name in font_names))
+        # 新版底圖(2026-12-30)已含邊框與校徽,系戳先不放;系名 logo 由程式疊上,頁面至少有一張圖。
+        self.assertGreaterEqual(len(page.images), 1)
 
     def test_certificate_shows_bilingual_name_when_both_names_present_in_both_languages(self):
         """Regression test: <b>陳安然</b> alone (no explicit font) renders blank inside an
@@ -5632,34 +5627,29 @@ class PartnerProgramCertificateTests(TestCase):
             "sections": [], "total": 2, "generated_at": timezone.now(),
         }
         cases = (
-            (self.tutor, "zh", "本系碩士班學生"),
-            (self.tutor, "en", "This certifies that graduate (Master's) student"),
+            (self.tutor, "zh", "茲證明"),
+            (self.tutor, "en", "This certifies that"),
             (self.tutee, "zh", "茲證明"),
-            (self.tutee, "en", "This is to certify that"),
+            (self.tutee, "en", "This certifies that"),
         )
         for user, language, opening in cases:
-            for version in ("summary", "detailed"):
-                data = {**base_data, "user": user}
-                content = build_hours_pdf(
-                    data,
-                    version=version,
-                    detail_fields=("date", "hours"),
-                    program=self.ntnu_program,
-                    language=language,
-                )
-                lines = [line.strip() for line in PdfReader(BytesIO(content)).pages[0].extract_text().splitlines()]
-                opening_index = lines.index(opening)
-                self.assertNotIn(user.username, lines[opening_index])
-                if version == "summary":
-                    # 系辦指定的摘要版斷行:學制 / 姓名 / 學號各自一行,整體置中;姓名行逐字(中文)或
-                    # 逐單字(英文)拉開,抽出的文字會被拆成多行,所以只驗證去掉空白後的順序。
-                    compact = "".join(lines).replace(" ", "")
-                    id_text = f"(學號：{user.username})" if language == "zh" else f"(StudentID:{user.username})"
-                    name_text = "王小華/AlexWang" if user == self.tutor else "林安娜/AnnaLin"
-                    self.assertIn(f"{opening.replace(' ', '')}{name_text}{id_text}", compact)
-                    continue
-                self.assertIn(user.username, lines[opening_index + 1])
-                self.assertNotIn(user.username, lines[opening_index + 2])
+            data = {**base_data, "user": user}
+            content = build_hours_pdf(
+                data, version="summary", detail_fields=("date", "hours"), program=self.ntnu_program, language=language,
+            )
+            compact = "".join(PdfReader(BytesIO(content)).pages[0].extract_text().split())
+            name_zh = "王小華" if user == self.tutor else "林安娜"
+            name_en = "AlexWang" if user == self.tutor else "AnnaLin"
+            # 開頭、中文姓名、英文姓名依序出現(新版:姓名與開頭同一行,英文名在下方;摘要頁不放學號)。
+            self.assertIn(opening.replace(" ", ""), compact)
+            self.assertLess(compact.index(opening.replace(" ", "")), compact.index(name_zh))
+            self.assertLess(compact.index(name_zh), compact.index(name_en))
+            self.assertNotIn(user.username, compact)
+            detail = build_hours_pdf(
+                data, version="detailed", detail_fields=("date", "hours"), program=self.ntnu_program, language=language,
+            )
+            detail_text = "".join(PdfReader(BytesIO(detail)).pages[0].extract_text().split())
+            self.assertIn(user.username, detail_text)
 
     def test_generic_chinese_period_has_no_indent_and_mentions_roc_only_once(self):
         from pypdf import PdfReader
@@ -5672,23 +5662,14 @@ class PartnerProgramCertificateTests(TestCase):
             "total": 2,
             "generated_at": timezone.now(),
         }
-        for version in ("summary", "detailed"):
-            content = build_hours_pdf(
-                data,
-                version=version,
-                detail_fields=("date", "hours"),
-                program=self.ntnu_program,
-                language="zh",
-            )
-            text = PdfReader(BytesIO(content)).pages[0].extract_text()
-            compact = text.replace(" ", "").replace("\n", "")
-            self.assertIn("於民國115年7月1日至8月31日期間", compact)
-            self.assertNotIn("日至民國", compact)
-            body_line = next(line for line in text.splitlines() if "於民國" in line.replace(" ", ""))
-            # pypdf >= 6.21 prefixes some extracted lines with a space even though the rendered
-            # page is pixel-identical to the one produced under 6.16 (verified by rasterising
-            # both), so only the extracted text's leading whitespace is normalised here.
-            self.assertTrue(body_line.lstrip().startswith("於"))
+        content = build_hours_pdf(
+            data, version="summary", detail_fields=("date", "hours"), program=self.ntnu_program, language="zh",
+        )
+        compact = "".join(PdfReader(BytesIO(content)).pages[0].extract_text().split())
+        # 新版摘要:期間寫成「於中華民國 115 年 7 月 1 日 至 115 年 8 月 31 日止」,中華民國只出現在開頭一次。
+        self.assertIn("於中華民國115年07月1日", compact)
+        self.assertIn("至115年08月31日止", compact)
+        self.assertNotIn("日至民國", compact)
 
     def test_certificate_single_name_shows_no_dangling_slash_in_both_languages(self):
         from pypdf import PdfReader
@@ -5835,9 +5816,9 @@ class PartnerProgramCertificateTests(TestCase):
         pages = PdfReader(BytesIO(response.content)).pages
         # 老師:第 1 頁摘要、第 2 頁起為明細(2026-12-30),頁碼接續摘要頁。
         self.assertGreaterEqual(len(pages), 2)
-        self.assertNotIn("Hours Detail", pages[0].extract_text())
+        self.assertNotIn("Tutoring Hours", pages[0].extract_text())
         text = pages[1].extract_text()
-        self.assertIn("Hours Detail", text)
+        self.assertIn("Tutoring Hours", text)
         self.assertIn("Page 2 of 2", text)
         self.assertIn("Nationality", text)
         self.assertIn("Chinese level", text)
