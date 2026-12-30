@@ -2,7 +2,7 @@
 
 本文件供 Claude Code 與其他 AI coding agent 在專案啟動時快速取得正確脈絡。除非使用者明確改變需求,請以**目前程式碼、資料庫約束與測試**為準,不要只依 README 或歷史對話推測功能。
 
-> 最後重整:2026-12-15
+> 最後重整:2026-12-31
 > 專案路徑:`/Users/Qiangqiang/Desktop/CSL`
 > Git remote:`https://github.com/Karma-1827/CSL.git`(**public**,不可提交個資或密鑰)
 > **正式站已上線使用中**(真實名冊與配對),不是空白測試站。
@@ -37,7 +37,7 @@
 **Dashboard 側邊欄順序**:系統總覽、公告欄管理、學生名冊、口語能力審核、課程總覽、出缺席、課程審核、課堂通報、異常回報、配對管理、解除配對、配對排除、線上口語考試、學期設定、上課文件、名冊匯入、姓名更正、資料匯出、系統紀錄。Admin 不顯示「匿名媒合」提示(只給老師/學生)。
 
 - **系統總覽**:名冊/註冊/角色/配對/邀請統計;在線人數(未過期且已登入的 session 數)與累計登入次數(`LOGIN_SUCCESS` 筆數)。「目前學期」小方塊取所有計畫中最早開始的啟用學期。
-- **姓名更正**(老師端側欄在「異常回報」前、Admin 端在「名冊匯入」後):Admin 設定開放起訖時間(`NameCorrectionSetting`,單筆;未設定或不在區間內即未開放)並列出使用者送出的申請(以使用者為單位,每人一列、展開看全部筆數,最新一筆有效;目前只有老師能提交)(`NameCorrectionRequest`:送出當下的原姓名快照由伺服器從帳號抓、更正後姓名、聯絡 Email、紙本檢附證件)。只有老師能提交(至少一項更正、至少一種證件、更正後不得與目前相同);紙本仍須簽名送系辦才算完成,系統只留紀錄,**不會自動改姓名**,由 Admin 到 Django Admin 修改。
+- **姓名更正**(老師端側欄在「異常回報」前、Admin 端在「名冊匯入」後):Admin 設定開放起訖時間(`NameCorrectionSetting`,單筆;未設定或不在區間內即未開放)並列出使用者送出的申請(以使用者為單位,每人一列、展開看全部筆數,最新一筆有效;目前只有老師能提交)(`NameCorrectionRequest`:送出當下的原姓名快照由伺服器從帳號抓、更正後姓名、聯絡 Email、紙本檢附證件)。只有老師能提交(至少一項更正、至少一種證件、更正後不得與目前相同;每人最多 `NAME_CORRECTION_MAX_SUBMISSIONS`=3 次,用完即擋;每筆可下載帶資料的 PDF 表單 `accounts:name_correction_pdf`);紙本仍須簽名送系辦才算完成,系統只留紀錄,**不會自動改姓名**,由 Admin 到 Django Admin 修改。
 - **學生名冊** `#roster`:唯讀瀏覽,可依學號/姓名、身分、計畫、註冊狀態篩選,每頁 30。新增修改刪除只在 Django Admin。
 - **名冊匯入**:每個啟用中的 `PartnerProgram` 一張卡片,含「Tutor 名單」與「學生名單」兩個上傳區。`category_code`:學生用計畫代碼;老師在 `NTNU` 用 `TUTOR`,其他用 `TUTOR:<代碼>`。快速匯入讀前兩欄「學號＋身分別」(本地生/僑生/港澳生/陸生/外籍生及中英別名;單欄舊清單也接受),只新增學號或補既有空白身分別,不覆蓋非空值,不合法列略過並提示。「進階匯入」(完整欄位)只新增、逐列驗證 all-or-nothing。實作在 `accounts/services.py`。
 - **口語能力審核**:待審核與最近 30 筆審核紀錄(含上傳說明、備註、審核人、檔案連結、「撤回」回 `PENDING`)。`QualificationDocument` 每位老師一筆,重傳覆蓋。系辦名單(「學號＋語音=**通過**」的 Excel,`DepartmentOralExamPass`,累加式)只作**提示徽章**,絕不自動核准;`list_type` 區分「語音通過」(NTNU)與「馬里蘭修課名單」,上傳時選擇。
@@ -73,7 +73,7 @@
 | `MARYLAND` | 是 | 是 | 語言交換(服務)證明;老師限大學部;開放上課文件 |
 | `OTHER` | 否 | 是 | `is_active=False`,尚無實際合作 |
 
-- 證明底圖共用 `tutoring/resources/certificate_templates/csl_template.pdf`,文字由程式疊上;檔名欄位只供例外。
+- 證明底圖共用 `tutoring/resources/certificate_templates/csl_template_v2.pdf` 與 `csl_logo.png`,文字、簽名、系戳由 `tutoring/certificate_pdf.py` 疊上;計畫的證明「檔名」欄位已不決定底圖,只檢查非空。
 - `is_active=False` 只隱藏匯入卡片與快速匯入網址(404),不影響既有學生功能。
 - 時數上限沒有 per-program 例外;新增計畫前向系辦確認邀請權限與用詞。
 
@@ -235,13 +235,15 @@ NTNU 老師專用:公告、報名(三個時段+繳費紀錄,上限 20 人)、Adm
 
 - 老師一律可下載;學生看計畫 `tutee_can_download_hours`。
 - 老師可選合作計畫(只列實際帶過/有更正紀錄且有模板者),時數只算該計畫;學生固定用自己計畫(後端強制)。
-- 本學期於結束後第 3 天 00:00 開放;自訂範圍不可涵蓋未開放學期。摘要版/詳細版(可選欄位,每頁有筆數上限);預覽(inline)與下載共用表單。
+- 本學期預設於結束後第 3 天 00:00 開放;`Semester.hours_download_opens_at`(學期設定可填)有值則以它為準(`hours_download_at`)。自訂範圍不可涵蓋未開放學期。預覽(inline)與下載共用表單。
+- **版面**:老師版是**一份合併 PDF**——第 1 頁摘要、第 2 頁起時數明細(每頁 10 筆,頁碼接續);學生版只有一頁摘要。沒有「證明版本」選項。老師另有「明細欄位」勾選(日期/學生國籍/學生程度/時數,至少一項;馬里蘭老師的學生程度預設灰色不可選,後端也不列)。明細頁標題「輔導時數 / Tutoring Hours」,資訊卡的姓名過長時 15pt 不縮小,改成中文一行、英文依單字換行,卡片變高並把表格往下推。
+- **摘要頁**:中文用 DFLiSongStd-W7、英文用 Helvetica Neue Condensed Bold(缺字回退 Liberation Serif);英文標題在第一個「of」後換成兩行;開頭「茲證明 / This certifies that」加姓名,學號只在明細頁;月份補零。位置與尺寸以 `certificate_pdf.py` 頂端與各 `draw_*` 的常數為準(如 `SIGNATURE_LINE_TOP`、`SIGNATURE_LINE_TOP_EN`、`SIGNATURE_IMAGE_DROP`),調整時中英文要分別看過預覽。
 - 證明語言中/英擇一(民國紀年/西元);缺該語言文案就擋下。姓名例外:中英都有就「中 / 英」。
 - **NTNU 老師版內文是寫死特例**(`is_ntnu_tutor`),只驗標題;其他分支要驗標題、`plan_name`、`activity_text`,兩者不可對調。
 - 中西混排的粗體要用明確 `<font name=...>`,不能靠 `<b>`(中文會消失)。
-- 私有字型與系戳不進版控,缺少時回退 `TW-Kai.ttf`/Liberation Serif、不顯示系戳。
+- 私有字型、系戳 `assets/certificates/CSL stamp.png`、主任簽名 `assets/certificates/director_signature.png` 不進版控(`assets/certificates/` 被 `.gitignore`),部署時須另外放到正式站;缺字型回退 `TW-Kai.ttf`/Liberation Serif,缺系戳不蓋章,缺簽名只留空白簽名線。
 - 產出的 PDF 只允許列印(`_restrict_copy_and_selection()`),只是閱讀器權限,不可宣稱防拷。
-- **電子章與簽名尚未提供,不得自行產生或偽造。**
+- **簽名與系戳只用系辦提供的檔案**(主任簽名檔去除白底後使用);不得自行產生或偽造,也不可換成別人的簽名。系戳壓在日期右側、簽名放在簽名線上,每一頁(含明細頁)日期旁都會蓋章。
 
 **Admin 匯出**(`tutoring:export_excel`)
 
