@@ -2254,6 +2254,9 @@ class ClassWorkflowTests(TestCase):
 
         self.assertIn("review-result-confirmed", teacher_section)
         self.assertIn("確認無誤", teacher_section)
+        # 2026-12-31:確認結果前面標明是誰確認(老師提交的資料由學生確認,反之亦然)。
+        self.assertIn("學生 / Student：", teacher_section)
+        self.assertNotIn("老師 / Teacher：", student_section)
         self.assertNotIn("review-result-confirmed", student_section)
         self.assertIn("尚未確認", student_section)
 

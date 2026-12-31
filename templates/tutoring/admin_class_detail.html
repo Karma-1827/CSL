@@ -21,8 +21,8 @@
     </section>
 
     <div class="admin-record-grid">
-      {% include "tutoring/admin_record_card.html" with heading="老師提交資料" heading_en="Teacher submission" attendance=tutor_attendance record=tutor_record confirmation=tutor_confirmation %}
-      {% include "tutoring/admin_record_card.html" with heading="學生提交資料" heading_en="Student submission" attendance=tutee_attendance record=tutee_record confirmation=tutee_confirmation %}
+      {% include "tutoring/admin_record_card.html" with heading="老師提交資料" heading_en="Teacher submission" attendance=tutor_attendance record=tutor_record confirmation=tutor_confirmation confirmer="學生" confirmer_en="Student" %}
+      {% include "tutoring/admin_record_card.html" with heading="學生提交資料" heading_en="Student submission" attendance=tutee_attendance record=tutee_record confirmation=tutee_confirmation confirmer="老師" confirmer_en="Teacher" %}
     </div>
 
     {% comment %}
